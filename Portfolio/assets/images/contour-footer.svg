@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 700" fill="none" preserveAspectRatio="xMidYMid slice">
+  <g stroke="#00E5FF" stroke-opacity="0.16" stroke-width="1.2">
+    <path d="M-60 120 C 240 20, 480 230, 800 110 C 1100 0, 1280 190, 1520 90"/>
+    <path d="M-80 300 C 200 180, 520 410, 840 280 C 1140 160, 1300 350, 1540 250"/>
+    <path d="M-40 490 C 260 370, 560 590, 880 460 C 1180 340, 1320 520, 1520 430"/>
+    <path d="M-60 650 C 220 560, 520 710, 860 610 C 1160 520, 1340 660, 1520 590"/>
+  </g>
+</svg>
