@@ -1,0 +1,416 @@
+::view-transition {
+  background: var(--color-ink, #080d1a);
+}
+::view-transition-old(root) {
+  animation: work-out 0.45s ease-in both;
+}
+::view-transition-new(root) {
+  animation: work-in 0.72s cubic-bezier(0.65, 0, 0.15, 1) both;
+}
+/* The old project is the shutter. Move two composited surfaces, without
+   recomputing a full-screen polygon over a live WebGL scene every frame. */
+html.return-work::view-transition-group(root) {
+  animation: none;
+}
+html.return-work::view-transition-old(root) {
+  z-index: 2;
+  mix-blend-mode: normal;
+  transform-origin: 0 100%;
+  animation: lift-project 640ms cubic-bezier(.72, 0, .16, 1) both;
+}
+html.return-work::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: settle-work 680ms cubic-bezier(.4, 0, .16, 1) both;
+}
+@keyframes lift-project {
+  to { transform: translateY(-106%) rotate(-3deg); }
+}
+@keyframes settle-work {
+  from { transform: translateY(7%); opacity: .72; }
+}
+@keyframes work-out {
+  to {
+    opacity: 0.69;
+    transform: scale(0.978);
+  }
+}
+@keyframes work-in {
+  from {
+    clip-path: polygon(0 100%, 100% 118%, 100% 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+  }
+}
+.work-frame {
+  container-type: inline-size;
+}
+.work-link {
+  --ease: cubic-bezier(0.65, 0, 0.15, 1);
+  --arrow: var(--color-accent);
+  color: var(--color-paper);
+  height: 8.6cqi;
+  align-items: center;
+  gap: 1.5cqi;
+  cursor: pointer;
+  white-space: nowrap;
+  outline-offset: 2px;
+  transition: color 0.45s;
+}
+.work-link::before {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  height: max(44px, 9.5cqi);
+  transform: translateY(-50%);
+}
+.work-link .project-card-date {
+  margin: 0;
+}
+.work-link .portfolio-text-title-small-label:is(.portfolio-text, .portfolio-date) {
+  font-size: 2.61cqi;
+  line-height: 1.2;
+}
+.work-link .portfolio-text {
+  position: relative;
+}
+.work-link .portfolio-text::after {
+  content: '';
+  display: block;
+  position: absolute;
+  bottom: -0.25em;
+  width: 100%;
+  height: 1px;
+  transform-origin: 100% 50%;
+  background: var(--arrow);
+  transform: scaleX(0);
+  transition: transform 0.58s var(--ease);
+}
+.work-link:focus-visible {
+  outline: 2px solid var(--arrow);
+  border-radius: 2px;
+}
+.work-frame:is(:hover, :focus-within) .work-link,
+.portfolio-is-revealed .work-link {
+  color: var(--arrow);
+}
+.work-frame:is(:hover, :focus-within) .portfolio-text::after,
+.portfolio-is-revealed .portfolio-text::after {
+  transform: scaleX(1);
+  transform-origin: 0% 50%;
+}
+@media (hover: hover) and (pointer: fine) {
+  .work-frame:hover {
+    --project-preview-mask: ellipse(100% 120% at 50% 0%);
+    --project-detail-transform: scale(1);
+  }
+}
+.work-frame:has(.work-link:focus-visible) {
+  --project-preview-mask: ellipse(100% 120% at 50% 0%);
+  --project-detail-transform: scale(1);
+  --project-outline-opacity: 1;
+}
+.work-glyph {
+  width: 5.65cqi;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  color: var(--color-accent);
+  transition:
+    color 0.6s,
+    background 0.55s;
+  border-radius: 22%;
+}
+.work-link:active .work-glyph {
+  scale: 0.9;
+}
+@media (max-width: 479px) {
+  .work-link {
+    gap: 1.85cqi;
+    height: 9.4cqi;
+  }
+  .work-link .portfolio-text-title-small-label:is(.portfolio-text, .portfolio-date) {
+    font-size: 4.71cqi;
+    letter-spacing: -0.015em;
+  }
+  .work-glyph {
+    width: 8.4cqi;
+  }
+}
+[data-work='virtual-reality'] .project-card-cover {
+  object-fit: contain !important;
+  background: linear-gradient(#2877ff 50%, #97bcff 50%);
+  scale: 1.2;
+}
+.report-pile,
+.report-shot {
+  background: #899daf;
+  overflow: hidden;
+  isolation: isolate;
+}
+.report-pile {
+  background: linear-gradient(125deg, #f5f8fa, #a7b7c4 75%, #678092);
+}
+.print-stack {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  isolation: isolate;
+}
+.print-stack img,
+.report-shot img {
+  position: absolute;
+  max-width: none;
+  height: auto;
+  box-shadow:
+    0 1px 1px #08142442,
+    0 3px #dde3e8,
+    1px 5px #fefefe,
+    1.2cqi 2.2cqi 3cqi #101e3366;
+}
+.print-stack img:nth-child(1) {
+  width: 87%;
+  top: 16%;
+  left: 30%;
+  transform: rotate(14deg);
+}
+.print-stack img:nth-child(2) {
+  width: 80%;
+  top: -8%;
+  left: -33%;
+  transform: rotate(-21deg);
+}
+.print-stack img:nth-child(3) {
+  width: 85%;
+  top: 2%;
+  left: 8%;
+  transform: rotate(-8deg);
+}
+.print-stack::after,
+.report-shot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(117deg, transparent 19%, #15305215 30%, transparent 44%, #0e274422 90%);
+  mix-blend-mode: multiply;
+}
+.report-shot {
+  background: #cdd5df;
+}
+.report-shot img {
+  width: 129%;
+  top: -28%;
+  left: -12%;
+  transform: rotate(7deg);
+}
+html.motion-reduced .work-frame *,
+html.motion-reduced .work-frame *::before,
+html.motion-reduced .work-frame *::after {
+  animation: none !important;
+  transition: none !important;
+}
+html.motion-reduced::view-transition-new(root),
+html.motion-reduced::view-transition-old(root) {
+  animation: none;
+}
+
+html.to-works #ik-works {
+  padding-block-start: max(78px, 6.4vw);
+  background: var(--color-ink);
+}
+/* Small emblems share the same cap height as the date. Their centres move independently. */
+.work-glyph svg.folio-mark {
+  width: 89%;
+  height: 89%;
+  overflow: visible;
+}
+.work-glyph .folio-mark,
+.folio-mark g,
+.folio-mark path {
+  transform-origin: center;
+  transform-box: fill-box;
+  transition: transform var(--portfolio-animation-default);
+}
+:is(.work-frame:hover, .work-frame:focus-within, .portfolio-is-revealed) .folio-mark path[pathLength] {
+  stroke-dasharray: 1;
+  animation: draw-project 0.87s var(--portfolio-cubic-default) both;
+}
+@keyframes draw-project {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+:is(.work-frame:hover, .work-frame:focus-within, .portfolio-is-revealed) .sensors g {
+  animation: range-finder 1.05s var(--portfolio-cubic-default);
+}
+@keyframes range-finder {
+  28% {
+    transform: translateX(-2.8px);
+  }
+  65% {
+    transform: translateX(2.9px);
+  }
+}
+:is(.work-frame:hover, .work-frame:focus-within, .portfolio-is-revealed) .frond {
+  transform: rotate(-19deg) scale(1.16);
+}
+:is(.work-frame:hover, .work-frame:focus-within, .portfolio-is-revealed) .visor {
+  animation: visor 0.9s var(--portfolio-cubic-default);
+}
+@keyframes visor {
+  35% {
+    transform: perspective(33px) rotateY(-58deg);
+  }
+  66% {
+    transform: perspective(33px) rotateY(26deg);
+  }
+}
+:is(.work-frame:hover, .work-frame:focus-within, .portfolio-is-revealed) .lectern path:last-child {
+  transform: translate(2px, -1px);
+}
+:is(.work-frame:hover, .work-frame:focus-within, .portfolio-is-revealed) .blinker {
+  animation: blink 0.74s var(--portfolio-cubic-default);
+}
+@keyframes blink {
+  30% {
+    transform: scaleY(0.09);
+  }
+  65% {
+    transform: scaleY(1.14);
+  }
+}
+:is(.work-frame:hover, .work-frame:focus-within, .portfolio-is-revealed) .blinker g {
+  transform: translateX(2px);
+}
+:is(.work-frame:hover, .work-frame:focus-within, .portfolio-is-revealed) .dossier {
+  transform: rotate(11deg) scale(1.06);
+}
+[data-work='cybersecurity-intern'] .project-card-media img {
+  object-fit: cover;
+}
+:where(.motion-reduced)
+  :is(.work-frame .work-glyph svg.folio-mark *, .work-frame .work-glyph svg.folio-mark) {
+  animation: none !important;
+  transition: none !important;
+  transform: none !important;
+}
+
+/* A cross-document reveal starts with the silhouette of the incoming material. */
+
+html:has(body.autonav)::view-transition-new(root) {
+  animation-name: wiring-shutter;
+}
+html:has(body.flofanesia)::view-transition-new(root) {
+  animation-name: leaf-turn;
+}
+html:has(body.virtual-reality)::view-transition-new(root) {
+  animation-name: projector-open;
+}
+html:has(body.class-facilitator)::view-transition-new(root) {
+  animation-name: page-lift;
+}
+html:has(body.cybersecurity-intern)::view-transition-new(root) {
+  animation-name: aperture-open;
+}
+html:has(body.penetration-tester)::view-transition-new(root) {
+  animation-name: proof-turn;
+}
+@keyframes wiring-shutter {
+  from {
+    clip-path: polygon(0 0, 0 0, 0 53%, 0 74%, 0 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 120% 0, 120% 53%, 100% 74%, 100% 100%, 0 100%);
+  }
+}
+@keyframes leaf-turn {
+  from {
+    clip-path: ellipse(0% 0% at 10% 90%);
+  }
+  to {
+    clip-path: ellipse(110% 122% at 40% 60%);
+  }
+}
+@keyframes projector-open {
+  from {
+    clip-path: inset(49.95% 29%);
+  }
+  32% {
+    clip-path: inset(47% 0);
+  }
+  to {
+    clip-path: inset(0% 0);
+  }
+}
+@keyframes page-lift {
+  from {
+    clip-path: inset(100% 7% 0 7% round 22% 0 0 0);
+  }
+  to {
+    clip-path: inset(0% 0% 0 0% round 0% 0 0 0);
+  }
+}
+@keyframes aperture-open {
+  from {
+    clip-path: ellipse(0% 0% at 50% 51%);
+  }
+  to {
+    clip-path: ellipse(105% 72% at 50% 51%);
+  }
+}
+@keyframes proof-turn {
+  from {
+    clip-path: polygon(0 0, 0 0, 0 0, 0 0, 0 0);
+  }
+  to {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 100% 100%, 0 100%);
+  }
+}
+/* Photo, ink and caption stay together while the next document loads. */
+.work-frame.opening-project .project-card-media {
+  animation: work-push 1.2s var(--portfolio-cubic-default) both;
+}
+@keyframes work-push {
+  to {
+    transform: scale(1.12);
+  }
+}
+html.motion-reduced [data-project-grid] > .project-card {
+  transform: none !important;
+}
+/* Keep the image, caption and outline on one plane during a tap. */
+.work-frame[data-preview-pending] [data-project-entry] {
+  --project-preview-mask: ellipse(100% 0% at 50% 0%);
+  --project-detail-transform: scale(1.05);
+}
+.work-frame .project-card-detail {
+  clip-path: var(--project-preview-mask, ellipse(100% 0% at 50% 0%));
+}
+#ik-works .work-frame .project-card-media {
+  transform-origin: center;
+}
+
+.project-field {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  transform: translateZ(0);
+}
+body.with-field {
+  isolation: isolate;
+}
+#ik-works .project-field {
+  position: absolute;
+}
+/* A direct return to Work doesn't initialise the offscreen portrait. */
+html.deep-home:not(.portfolio-ik-hero-ready) .site-navigation {
+  opacity: 1;
+  transform: translateY(0);
+}

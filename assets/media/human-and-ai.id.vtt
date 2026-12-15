@@ -1,0 +1,337 @@
+WEBVTT
+
+00:00.133 --> 00:02.233
+Kalau ada firewall, berarti aman?
+
+00:02.267 --> 00:04.000
+Padahal belum tentu.
+
+00:04.100 --> 00:08.567
+Kalau dibandingkan, apa bedanya
+manusia dan AI?
+
+00:11.200 --> 00:14.733
+Nanti saya jelaskan alur kerja
+AI untuk pentest.
+
+00:14.767 --> 00:16.600
+Otomasi penuh, ya.
+
+00:16.633 --> 00:18.633
+Pada tahap reconnaissance,
+
+00:18.667 --> 00:20.767
+AI menggunakan alat otomatis.
+
+00:20.800 --> 00:22.767
+Manusia bisa berpikir
+
+00:22.800 --> 00:24.667
+dan mencari data secara manual.
+
+00:24.700 --> 00:27.467
+Kita bisa mencari informasi
+
+00:27.500 --> 00:29.200
+secara manual melalui
+
+00:29.233 --> 00:31.267
+pihak ketiga yang memang
+
+00:31.300 --> 00:34.100
+tidak dirancang untuk
+terhubung dengan AI.
+
+00:34.200 --> 00:38.200
+AI akan menggunakan banyak alat.
+
+00:38.233 --> 00:41.367
+Pengguna atau pembuat sistem
+
+00:41.400 --> 00:43.833
+yang menyiapkan alat-alat itu.
+
+00:43.867 --> 00:45.833
+Apa status situs ini?
+
+00:45.867 --> 00:49.167
+Aktif atau dialihkan?
+
+00:49.200 --> 00:51.400
+Atau statusnya unauthorized,
+
+00:51.433 --> 00:53.233
+jadi tidak bisa diakses?
+
+00:53.267 --> 00:55.600
+Atau 500, internal server error.
+
+00:55.633 --> 00:57.500
+Jadi, kita tahu statusnya.
+
+00:57.533 --> 01:01.233
+Di sini AI menganalisis kerentanan.
+
+01:01.267 --> 01:05.100
+Pada tahap ini, kita menghubungi target
+
+01:05.133 --> 01:06.533
+untuk mencari tahu,
+
+01:06.567 --> 01:09.600
+apa saja kerentanannya?
+
+01:09.633 --> 01:14.033
+Keunggulan AI pada tahap
+analisis kerentanan adalah
+
+01:14.067 --> 01:17.867
+AI dapat menyesuaikan skrip
+secara otomatis.
+
+01:17.933 --> 01:21.933
+AI bisa mengotomatiskan analisis
+
+01:21.967 --> 01:24.133
+hasil pengumpulan informasi tadi.
+
+01:24.200 --> 01:25.833
+Jadi, kita bisa memindai
+
+01:25.867 --> 01:28.433
+hanya dengan alat yang diperlukan.
+
+01:28.467 --> 01:31.167
+Kalau mau menggunakan semua alat
+
+01:31.200 --> 01:34.467
+yang bisa diakses, boleh juga.
+
+01:34.500 --> 01:36.333
+Cuma, bisa lebih lama.
+
+01:36.367 --> 01:40.233
+Kalau dibandingkan dengan manusia,
+apa bedanya?
+
+01:40.267 --> 01:43.133
+Manusia bisa menguji secara manual.
+
+01:43.167 --> 01:45.733
+Manusia bisa merencanakan pengujian.
+
+01:45.767 --> 01:48.567
+Kira-kira, apa kerentanan yang ada?
+
+01:48.733 --> 01:51.867
+Misalnya, ada tombol beli
+
+01:51.900 --> 01:54.500
+atau tombol tarik saldo.
+
+01:54.533 --> 01:56.433
+Kalau AI di sini berbeda.
+
+01:56.467 --> 01:59.300
+Ia mengirim permintaan,
+lalu menerima respons.
+
+01:59.333 --> 02:03.833
+Sedangkan manusia bisa
+mengeklik dua kali.
+
+02:03.867 --> 02:05.833
+Kliknya cepat sekali.
+
+02:05.867 --> 02:09.067
+AI mengirim satu permintaan,
+
+02:09.100 --> 02:12.100
+melihat responsnya, lalu mengirim lagi.
+
+02:12.133 --> 02:13.333
+Seperti itu.
+
+02:13.367 --> 02:17.233
+Di sinilah ada persoalan logika bisnis
+dan race condition.
+
+02:17.267 --> 02:21.000
+Misalnya, seseorang menarik Rp50.000,
+
+02:21.033 --> 02:24.433
+tetapi sampai tiga kali.
+Saldonya jadi minus.
+
+02:28.233 --> 02:30.200
+Kita bisa berpikir,
+
+02:30.233 --> 02:34.100
+fitur apa yang mengharuskan server
+
+02:34.133 --> 02:36.733
+menghubungi pihak luar?
+
+02:36.767 --> 02:39.733
+Oh, fitur lupa kata sandi.
+
+02:39.767 --> 02:42.700
+Fitur ini perlu mengirim email.
+
+02:42.733 --> 02:46.633
+Untuk mengatur ulang kata sandi,
+kode OTP dikirim ke email kamu.
+
+02:46.667 --> 02:49.367
+Kamu masukkan kode itu di situs kami,
+
+02:49.400 --> 02:52.567
+lalu ganti kata sandi di sana.
+
+02:52.600 --> 02:56.067
+Apakah bagian servernya rentan?
+
+02:56.100 --> 02:58.600
+Apakah permintaan ini divalidasi?
+
+02:58.633 --> 03:01.467
+Kita analisis permintaan dan responsnya.
+
+03:05.800 --> 03:09.233
+Lalu, seperti apa alur kerja AI pentest
+
+03:09.267 --> 03:12.133
+kalau kita membuat AI sendiri?
+
+03:12.167 --> 03:13.667
+Ini hanya contoh.
+
+03:13.700 --> 03:16.967
+Saya gambarkan seperti ini alurnya.
+
+03:17.000 --> 03:18.867
+Cari informasinya dulu.
+
+03:18.900 --> 03:20.900
+AI akan memindai
+
+03:20.933 --> 03:25.700
+dengan alat-alat yang sudah
+disiapkan untuknya.
+
+03:25.733 --> 03:29.133
+Bisa juga memakai berbagai alat
+sumber terbuka lainnya.
+
+03:29.167 --> 03:31.433
+Hasilnya akan dianalisis AI.
+
+03:31.467 --> 03:33.733
+Apakah ada informasi baru?
+
+03:33.767 --> 03:36.100
+Kalau ada, AI akan mengulanginya.
+
+03:36.133 --> 03:39.567
+Sekali lagi, jika informasinya
+memang bermanfaat
+
+03:39.600 --> 03:42.433
+dan perlu diperiksa ulang.
+
+03:42.467 --> 03:45.133
+Kalau tidak perlu dipindai lagi
+
+03:45.167 --> 03:48.200
+atau cukup diketahui saja,
+tidak usah diulang.
+
+03:48.300 --> 03:50.833
+Kalau tidak ada informasi baru,
+
+03:50.867 --> 03:54.600
+pertanyaan berikutnya adalah
+apakah ada kerentanan?
+
+03:57.933 --> 04:00.367
+Dulu, di fitur ubah profil ini,
+
+04:00.400 --> 04:03.400
+kita bisa memasukkan berbagai file.
+
+04:03.433 --> 04:05.967
+HTML bisa, tetapi ZIP tidak.
+
+04:06.000 --> 04:07.833
+Lalu saya kirim laporan.
+
+04:07.867 --> 04:10.433
+Saya minta unggahannya disaring.
+
+04:10.467 --> 04:13.367
+Hanya PNG atau JPG yang boleh masuk.
+
+04:13.400 --> 04:14.900
+Sekarang sudah disaring.
+
+04:14.967 --> 04:17.033
+Tapi, ada tapinya.
+
+04:17.067 --> 04:20.167
+Bagaimana saya tahu foto lama
+
+04:20.200 --> 04:22.867
+masih tersimpan setelah diganti?
+
+04:22.900 --> 04:24.700
+Coba kita uji. Ini menarik.
+
+04:24.733 --> 04:26.633
+Kita ganti gambarnya.
+
+04:26.667 --> 04:29.200
+URL-nya sudah berganti beberapa kali.
+
+04:29.233 --> 04:31.700
+Masih bisa diakses? Ternyata bisa.
+
+04:31.733 --> 04:34.667
+Kita coba di peramban lain, Firefox.
+
+04:34.700 --> 04:37.233
+Siapa tahu karena cache.
+
+04:37.267 --> 04:40.367
+URL pertama masih bisa dibuka.
+
+04:40.400 --> 04:42.300
+Sekarang coba URL yang baru.
+
+04:42.333 --> 04:44.167
+Ternyata bisa juga.
+
+04:49.133 --> 04:51.533
+Kalau ada informasi yang bocor,
+
+04:51.567 --> 04:54.333
+itu bisa dimasukkan ke laporan.
+
+04:54.367 --> 04:56.200
+Kenapa masih ada red team?
+
+04:56.233 --> 04:59.967
+Karena ada persoalan logika
+yang kompleks tadi.
+
+05:00.000 --> 05:02.300
+Perlu pengujian manual,
+
+05:02.333 --> 05:05.633
+seperti pada foto atau formulir tadi.
+
+05:05.667 --> 05:09.833
+Makanya, tidak semuanya
+bisa diselesaikan dengan AI.
+
+05:15.233 --> 05:18.067
+Itu saja dari saya. Terima kasih.

@@ -1,0 +1,32 @@
+/* Keep the entrance photograph's full framing, including the subject's feet. */
+.technology-campus-transition .portfolio-tech-life-home-end-img-wrap {
+  min-block-size: 0;
+}
+.campus-editorial-picture {
+  display: block;
+  inline-size: 100%;
+}
+.campus-editorial-picture .portfolio-image.portfolio-is-tech-life-home-end {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  position: static;
+  object-fit: contain;
+  object-position: center bottom;
+}
+.portfolio-is-social-card {
+  object-position: center;
+}
+/* Match the journal's left crop for the Flofanesia and AutoNav group photos. */
+.project-card-detail[data-photo-id="06R"],
+.project-card-detail[data-photo-id="07R"] {
+  object-position: left center !important;
+}
+/* Keep the transparent still life inside the desktop collage and frame the
+   profile within the narrow video-call card. */
+.contact-panel .portfolio-contact-cta-img-wrap.portfolio-is-2 {
+  inset-inline-end: -12rem;
+}
+.contact-panel .portfolio-contact-cta-img-wrap.portfolio-is-3-2 img {
+  object-position: 75% center;
+}

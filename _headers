@@ -1,0 +1,12 @@
+# The HTML references content-versioned CSS and application scripts.
+# Keep documents and reports on the host's normal revalidation policy.
+/assets/css/*
+  Cache-Control: public, max-age=2592000
+/assets/js/portfolio/*
+  Cache-Control: public, max-age=2592000
+/assets/js/vendor/*
+  Cache-Control: public, max-age=86400
+/assets/fonts/*
+  Cache-Control: public, max-age=2592000
+/assets/images/*
+  Cache-Control: public, max-age=86400
