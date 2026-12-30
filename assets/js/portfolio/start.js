@@ -25,7 +25,6 @@
     mountToolkitMotion,
     mountRepeatingHeadlines,
     mountContactCards,
-    mountProjectCards,
   } = portfolioSections;
 
   function mountPortfolio() {
@@ -44,7 +43,6 @@
     whenNear('[data-technology-life], [data-contact-section]', mountToolkitMotion);
     mountRepeatingHeadlines();
     whenNear('[data-portfolio-social-callout]', mountContactCards);
-    mountProjectCards();
 
     if (deferContours) {
       // No hidden hero, journal or footer setup during the return wipe.
@@ -64,9 +62,16 @@
     }
 
     whenFontsAreReady(() => {
-      mountTextReflow();
+      if ('IntersectionObserver' in window && 'ResizeObserver' in window) {
+        portfolioTypeMotion.prepareHomeSections(section => {
+          if (section.matches('[data-photo-journal]')) mountJournalTrack();
+        });
+      } else {
+        mountTextReflow();
+        mountJournalTrack();
+        requestAnimationFrame(()=>{window.__portfolioHomeTextReady=true;window.dispatchEvent(new Event("portfolio:homeTextReady"));});
+      }
       mountPortraitScroll();
-      mountJournalTrack();
       mountContourColorTransitions(contours);
       window.ScrollTrigger.refresh();
     });

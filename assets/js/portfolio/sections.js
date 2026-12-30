@@ -48,6 +48,7 @@ const portfolioSections = (() => {
     imgs.forEach(function (img) {
       var item = img.closest('.journal-item-wrap');
       if (!item) return;
+      const setX = gsap.quickSetter(img, 'x', 'rem');
       gsap.timeline({
         scrollTrigger: {
           trigger: item,
@@ -56,7 +57,7 @@ const portfolioSections = (() => {
           end: 'right left',
           scrub: true,
           onUpdate: function (self) {
-            gsap.set(img, { x: (4 * self.progress) + 'rem' });
+            setX(4 * self.progress);
           }
         }
       });
@@ -219,6 +220,27 @@ const portfolioSections = (() => {
       gsap.set(allLists, { xPercent: dir === 1 ? 100 : -100 });
       loopTween.timeScale(dir);
       loopTween.play();
+      // Project headlines used to keep a permanent animation loop after the
+      // first intersection. Suspend only when the entire headline is offscreen.
+      let hiddenAt = 0, hiddenPhase = 0, hiddenSpeed = loopTween.timeScale();
+      function advanceHidden(now) {
+        if (!hiddenAt) return;
+        hiddenPhase = ((hiddenPhase + ((now - hiddenAt) / 1000) * hiddenSpeed / dur) % 1 + 1) % 1;
+        hiddenAt = now;
+      }
+      if ('IntersectionObserver' in window) {
+        new IntersectionObserver(([entry]) => {
+          const now = performance.now();
+          if (!entry.isIntersecting && !hiddenAt) {
+            hiddenAt = now; hiddenPhase = loopTween.progress(); hiddenSpeed = loopTween.timeScale();
+            loopTween.paused(true);
+          } else if (entry.isIntersecting && hiddenAt) {
+            advanceHidden(now);
+            loopTween.progress(hiddenPhase, true);
+            hiddenAt = 0; loopTween.paused(false);
+          }
+        }).observe(targetElement);
+      }
       targetElement.setAttribute('data-portfolio-marquee-status', 'normal');
 
       ScrollTrigger.create({
@@ -227,8 +249,12 @@ const portfolioSections = (() => {
         end: 'bottom top',
         onUpdate: function (self) {
           var down = self.direction === 1;
-          loopTween.timeScale(down ? -dir : dir);
-          targetElement.setAttribute('data-portfolio-marquee-status', down ? 'normal' : 'inverted');
+          const speed = down ? -dir : dir;
+          if (hiddenAt && speed !== hiddenSpeed) { advanceHidden(performance.now()); hiddenSpeed = speed; }
+          if (loopTween.timeScale() !== speed) loopTween.timeScale(speed);
+          const status = down ? 'normal' : 'inverted';
+          if (targetElement.getAttribute('data-portfolio-marquee-status') !== status)
+            targetElement.setAttribute('data-portfolio-marquee-status', status);
         }
       });
 
@@ -444,60 +470,10 @@ const portfolioSections = (() => {
       }, '-=0.4');
   }
 
-  function mountProjectCards() {
-    var grid = document.querySelector('[data-project-grid]');
-    if (!grid || grid.dataset.portfolioIkTouchInit) return;
-    grid.dataset.portfolioIkTouchInit = '1';
-
-    var cardSelector = '.project-card.collection-entry';
-    if (!grid.querySelector(cardSelector)) return;
-
-    var origin = null;
-    var revealedCard = null;
-    var revealClass = 'portfolio-is-revealed';
-
-    function isMouseInput(event) {
-      return event.pointerType === 'mouse' && matchMedia('(hover: hover) and (pointer: fine)').matches;
-    }
-
-    function updateRevealedCard(nextCard) {
-      if (revealedCard) revealedCard.classList.remove(revealClass);
-      if (nextCard) nextCard.classList.add(revealClass);
-      revealedCard = nextCard;
-    }
-
-    function recordCardPress(event) {
-      origin = null;
-      if (isMouseInput(event) || event.target.closest('a') || !event.isPrimary) return;
-      var x = event.clientX;
-      var y = event.clientY;
-      var card = event.target.closest(cardSelector);
-      origin = card ? { x: x, y: y, card: card } : null;
-    }
-
-    function settleCardPress(event) {
-      if (isMouseInput(event) || !origin) return;
-      var distance = Math.hypot(event.clientX - origin.x, event.clientY - origin.y);
-      var card = origin.card;
-      origin = null;
-      if (distance > 10) return;
-      updateRevealedCard(card === revealedCard ? null : card);
-    }
-
-    grid.addEventListener('pointerdown', recordCardPress, { passive: true });
-    grid.addEventListener('pointerup', settleCardPress);
-    grid.addEventListener('pointercancel', () => { origin = null; });
-    window.addEventListener('pagehide', () => { origin = null; updateRevealedCard(null); });
-    document.addEventListener('pointerdown', function (event) {
-      if (revealedCard && !grid.contains(event.target)) updateRevealedCard(null);
-    }, { passive: true });
-  }
-
   return {
     mountJournalTrack,
     mountToolkitMotion,
     mountRepeatingHeadlines,
     mountContactCards,
-    mountProjectCards,
   };
 })();

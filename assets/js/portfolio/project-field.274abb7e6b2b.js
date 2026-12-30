@@ -25,8 +25,16 @@
   const points = 112,
     bands = 14;
   const vertices = new Float32Array((bands * (points + 1) * 2 + (bands - 1) * 2) * 4);
+  const centers = new Float32Array(bands * (points + 1) * 2);
+  const lineAlphas = new Float32Array(bands);
+  const samples = Array.from({length: points + 1}, (_, j) => {
+    const u = j / points, a = u * 1.2 - 0.1;
+    return { a, circleX: cos(u * 2 * PI), circleY: sin(u * 2 * PI), arch: sin(a * PI) };
+  });
+  let worker = null, workerDisabled = false;
   let canvas,
     render,
+    isSoftware = false,
     width,
     height,
     dpr,
@@ -37,7 +45,8 @@
     smooth = 0;
   let visible = false,
     active = false,
-    scheduled = false;
+    scheduled = false,
+    transitionQueued = false;
   let px = 0.5,
     py = 0.5,
     x = 0.5,
@@ -46,6 +55,23 @@
     velocity = 0;
   const eye = scene === 'cybersecurity-intern';
   const rgb = ink.map((c) => c / 255);
+
+  // Terms independent of a band or sample are evaluated only once. The
+  // VR and tester retain the original arguments; other waves use angle-
+  // addition identities, with Float64 intermediates before the vertex buffer.
+  const waveScratch = new Float64Array(points + 1);
+  const vrStatic = new Float64Array(bands * (points + 1));
+  const bandAlpha = new Float64Array(bands);
+  const fixedWaves = samples.map(({a})=>({
+    sin4:sin(a*4),cos4:cos(a*4),sin5:sin(a*5),cos5:cos(a*5),
+    sin6:sin(a*6),cos6:cos(a*6),sin8:sin(a*8),cos8:cos(a*8)
+  }));
+  for (let k=0;k<bands;k++){
+    const q=k/(bands-1), f=q-.5;
+    bandAlpha[k]=.55+.45*cos(f*4.2);
+    for(let j=0;j<=points;j++)
+      vrStatic[k*(points+1)+j]=cos((samples[j].a-.5)*6+q*1.1);
+  }
 
   function gpu(gl) {
     const program = gl.createProgram();
@@ -121,30 +147,82 @@
     };
   }
 
-  function software(ctx) {
+  function software(ctx, opaque = false) {
     return () => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, width, height);
+      if(opaque) {
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, width, height);
+      } else ctx.clearRect(0, 0, width, height);
       ctx.strokeStyle = 'rgb(' + ink.join(',') + ')';
       ctx.lineWidth = 1.1;
       let index = 0;
+      const cursorScale = width / height;
       for (let k = 0; k < bands; k++) {
-        ctx.globalAlpha = vertices[index + 3];
+        ctx.globalAlpha = lineAlphas[k];
         ctx.beginPath();
-        for (let j = 0; j <= points; j++, index += 8) {
-          const a = (vertices[index] + vertices[index + 4]) * 0.5,
-            b = (vertices[index + 1] + vertices[index + 5]) * 0.5;
-          const dx = ((a / width - x) * width) / height,
+        for (let j = 0; j <= points; j++, index += 2) {
+          const a = centers[index], b = centers[index + 1];
+          const dx = (a / width - x) * cursorScale,
             dy = b / height - y;
           const bend = exp(-14 * (dx * dx + dy * dy)) * (0.4 + velocity);
           ctx.lineTo(a + width * 0.02 * bend, b + height * bend * (dy * 0.32 + 0.036));
         }
-        index += 8;
         ctx.stroke();
       }
     };
   }
+  function postWorkerState() {
+    if (!worker) return;
+    worker.postMessage({type:'state', visible, hidden:document.hidden, active:active && !window.portfolioMotion?.transitionActive, reduced:reduced(), scrollY, progress, px, py});
+  }
+  function workerFallback() {
+    if (!worker) return;
+    worker.terminate(); worker = null; workerDisabled = true; lastClip = -1;
+    mount(true); resize(); schedule();
+  }
+  function mountWorker() {
+    if (workerDisabled || typeof Worker !== 'function' || !HTMLCanvasElement.prototype.transferControlToOffscreen) return false;
+    const surface = document.createElement('canvas');
+    surface.className = 'project-field';
+    surface.setAttribute('aria-hidden','true');
+    surface.style.backgroundColor = bg;
+    // An opaque OffscreenCanvas initially contains black until first paint.
+    // Keep the unchanged CSS page background visible until resize/draw.
+    surface.style.visibility = 'hidden';
+    let candidate;
+    try {
+      candidate = new Worker(new URL('assets/js/portfolio/project-field-worker.js?v=37dbe4cfb6f2', document.baseURI));
+      const offscreen = surface.transferControlToOffscreen();
+      candidate.onmessage = ({data:m}) => {
+        if (candidate !== worker) return;
+        if (m.type === 'fallback') workerFallback();
+        else if (m.type === 'ready') surface.dataset.renderer = m.renderer;
+        else if (m.type === 'size') {
+          surface.dataset.raster = m.width + 'x' + m.height;
+          if(surface.dataset.renderer==='worker-canvas' && /Chrome|Chromium|Edg\//.test(navigator.userAgent))
+            surface.dataset.opaqueField = '';
+          host.classList.add('with-field');
+          surface.style.removeProperty('visibility');
+        }
+      };
+      candidate.onerror = workerFallback;
+      candidate.postMessage({type:'init',canvas:offscreen,scene,ink,dark,bg,grid:!!grid,lowMemory:!!navigator.deviceMemory&&navigator.deviceMemory<=4}, [offscreen]);
+      worker = candidate;
+      surface.dataset.renderer = 'worker-pending';
+      if (canvas) canvas.replaceWith(surface);
+      else host.prepend(surface);
+      canvas = surface;
+      render = null;
+      return true;
+    } catch {
+      candidate?.terminate(); workerDisabled = true;
+      return false;
+    }
+  }
   function mount(fallback = false) {
+    if (!fallback && mountWorker()) return;
     const surface = document.createElement('canvas');
     surface.className = 'project-field';
     surface.setAttribute('aria-hidden', 'true');
@@ -178,14 +256,17 @@
         { once: true },
       );
     } else {
-      const ctx = surface.getContext('2d');
+      const opaque = /Chrome|Chromium|Edg\//.test(navigator.userAgent);
+      const ctx = surface.getContext('2d', opaque ? {alpha:false} : undefined);
       if (!ctx) return;
-      painter = software(ctx);
+      if(opaque) surface.dataset.opaqueField = '';
+      painter = software(ctx,opaque);
     }
     surface.dataset.renderer = fallback ? 'canvas' : 'webgl';
     if (canvas) canvas.replaceWith(surface);
     else host.prepend(surface);
     canvas = surface;
+    isSoftware = fallback;
     render = painter;
     host.classList.add('with-field');
   }
@@ -198,50 +279,66 @@
     const landscape = width > height;
     const radius = min(width, height);
     const weight = max(1.05, 1.44 / dpr);
-    let n = 0;
+    if(scene==='virtual-reality')for(let j=0;j<=points;j++)waveScratch[j]=sin(samples[j].a*4+t+phase);
+    else if(scene==='penetration-tester')for(let j=0;j<=points;j++)waveScratch[j]=sin(5*samples[j].a+t);
+    let n = 0, centerIndex = 0;
     for (let k = 0; k < bands; k++) {
       const q = k / (bands - 1),
         f = q - 0.5;
-      const alpha = (dark ? 0.26 : 0.16) * (0.55 + 0.45 * cos(f * 4.2)) * (1 + 0.42 * velocity);
+      const alpha = (dark ? 0.26 : 0.16) * bandAlpha[k] * (1 + 0.42 * velocity);
       const shift = phase + q * 0.72;
+      const ringRadius = scene === 'autonav' ? radius * (0.22 + q * 0.37 + 0.04 * sin(t + q * 3) + phase * 0.039) : 0;
+      const penBend=scene==='penetration-tester'?sin(1.2*t+shift):0;
+      const penSlope=scene==='penetration-tester'?cos(phase+q*2):0;
+      const hasCrossWave=scene!=='autonav'&&scene!=='flofanesia'&&scene!=='virtual-reality'&&scene!=='class-facilitator'&&scene!=='penetration-tester';
+      const hasBandWave=scene==='flofanesia'||scene==='class-facilitator'||hasCrossWave;
+      const waveSin=hasBandWave?sin(t+shift):0, waveCos=hasBandWave?cos(t+shift):0;
+      const crossSin=hasCrossWave?sin(-shift-t*.67):0, crossCos=hasCrossWave?cos(-shift-t*.67):0;
+      const portraitWave=hasCrossWave&&!grid&&!landscape?sin(t+q*2):0;
+      lineAlphas[k] = alpha;
       let ax, ay;
       for (let j = 0; j <= points; j++) {
-        const u = j / points,
-          a = u * 1.2 - 0.1;
+        const { a, circleX, circleY, arch } = samples[j];
+        const basis = fixedWaves[j];
         let X = a * width,
           Y;
         switch (scene) {
           case 'autonav': {
-            const angle = u * 2 * PI;
-            const r = radius * (0.22 + q * 0.37 + 0.04 * sin(t + q * 3) + phase * 0.039);
-            X = width * (0.16 + x * 0.09) + r * cos(angle);
-            Y = height * (0.55 + y * 0.04) + r * sin(angle);
+            X = width * (0.16 + x * 0.09) + ringRadius * circleX;
+            Y = height * (0.55 + y * 0.04) + ringRadius * circleY;
             break;
           }
           case 'flofanesia':
             Y =
               height * (0.82 - a * 0.74) +
-              radius * (f * 0.56 * sin(a * PI) + 0.15 * sin(a * 6 + t + shift) + f * 0.15);
+              radius * (f * 0.56 * arch + 0.15 * (basis.sin6*waveCos+basis.cos6*waveSin) + f * 0.15);
             break;
           case 'virtual-reality':
             Y =
               height * (0.5 + 0.62 * f) +
-              radius * (0.12 * sin(a * 4 + t + phase) + 0.18 * cos((a - 0.5) * 6 + q * 1.1));
+              radius * (0.12 * waveScratch[j] + 0.18 * vrStatic[k*(points+1)+j]);
             break;
           case 'class-facilitator':
-            Y = height * (0.3 + 0.043 * k + 0.07 * sin(t + a * 4 + shift)) + radius * 0.1 * (a - 0.5);
+            Y = height * (0.3 + 0.043 * k + 0.07 * (basis.sin4*waveCos+basis.cos4*waveSin)) + radius * 0.1 * (a - 0.5);
             break;
           case 'penetration-tester':
             Y =
               height * (0.47 + f * 0.56) +
               radius *
-                (0.2 * sin(1.2 * t + shift) + 0.25 * (a - 0.5) * cos(phase + q * 2) + 0.065 * sin(5 * a + t));
+                (0.2 * penBend + 0.25 * (a - 0.5) * penSlope + 0.065 * waveScratch[j]);
             break;
           default: {
-            const wave = sin(a * 5 + shift + t) * 0.16 + cos(a * 8 - shift - t * 0.67) * 0.08;
+            const wave = (basis.sin5*waveCos+basis.cos5*waveSin) * 0.16 + (basis.cos8*crossCos-basis.sin8*crossSin) * 0.08;
             Y = height * (0.5 + f * 0.71 + wave + (y - 0.5) * 0.11);
-            if (!grid && !landscape) Y += radius * 0.1 * sin(t + q * 2);
+            if (!grid && !landscape) Y += radius * 0.1 * portraitWave;
           }
+        }
+        // Canvas already strokes the centerline. Do not generate a pair of
+        // antialiasing strip vertices and normalize their normals on the CPU.
+        if (isSoftware) {
+          centers[centerIndex++] = X;
+          centers[centerIndex++] = Y;
+          continue;
         }
         const dx = j ? X - ax : scene === 'autonav' ? 0 : 1;
         const dy = j ? Y - ay : scene === 'autonav' ? 1 : 0;
@@ -291,27 +388,51 @@
     schedule();
   }
   function schedule() {
+    if (window.portfolioMotion?.transitionActive) {
+      if (!transitionQueued) {
+        transitionQueued = true;
+        window.portfolioMotion.afterTransition(() => {
+          transitionQueued = false;
+          last = performance.now();
+          schedule();
+        });
+      }
+      if (worker) postWorkerState();
+      return;
+    }
+    if (worker) { postWorkerState(); return; }
     if (!scheduled && visible && !document.hidden && active) {
       scheduled = true;
       raf = requestAnimationFrame(tick);
     }
   }
-  let lastClip = -1, gridTop = 0;
+  let lastClip = -1, gridTop = 0, scrollFrame = 0, gridAnchor = null, storyAnchor = null, geometryDirty = true;
+  function measureGrid() {
+    if (!grid) return;
+    const rect = grid.getBoundingClientRect();
+    gridAnchor = { top: rect.top + scrollY, height: rect.height };
+  }
   function layout() {
     const h = innerHeight;
     if (grid) {
-      const rect = grid.getBoundingClientRect();
-      progress = (h - rect.top) / (rect.height + h);
-      gridTop = rect.top;
-      active = !reduced();
+      if (!gridAnchor) measureGrid();
+      gridTop = gridAnchor.top - scrollY;
+      progress = (h - gridTop) / (gridAnchor.height + h);
+      active = !reduced() && gridTop + gridAnchor.height > 0 && gridTop < h;
     } else {
-      const rect = story.getBoundingClientRect();
+      if (!storyAnchor) {
+        const bounds = story.getBoundingClientRect();
+        storyAnchor = {top: bounds.top + scrollY, bottom: bounds.bottom + scrollY};
+      }
+      const rect = {top: storyAnchor.top - scrollY, bottom: storyAnchor.bottom - scrollY};
       progress = (h - rect.top) / h;
       // The eye fills the opaque stage. There is no second visible canvas
       // until the stage starts to retract on scroll.
       active = !reduced() && rect.bottom > 0 && (scrollY > 0 || (!eye && clock < 1.7));
       // Keep the ink on the opening spread, away from the viewer and its controls.
-      const clip = Math.round(max(0, h - rect.bottom));
+      // A clip extending beyond the entire viewport is already empty.
+      // Do not invalidate canvas style on every scroll frame below the story.
+      const clip = min(h, Math.round(max(0, h - rect.bottom)));
       if (clip !== lastClip) {
         lastClip = clip;
         canvas.style.clipPath = 'inset(0 0 ' + clip + 'px 0)';
@@ -320,11 +441,21 @@
     schedule();
   }
   function resize() {
+    geometryDirty = false;
+    storyAnchor = null;
+    measureGrid();
     const box = canvas.getBoundingClientRect();
     width = box.width;
     height = box.height;
     if (!width || !height) return;
-    dpr = min(1.25, devicePixelRatio || 1, Math.sqrt(1400000 / (width * height)));
+    if (worker) {
+      worker.postMessage({type:'resize',width,height,dpr:devicePixelRatio || 1});
+      layout(); return;
+    }
+    // The lines are deliberately soft and thin. Full native-DPR rasterization
+    // of an entire multi-row grid is unnecessary, especially in Canvas fallback.
+    const pixelBudget = isSoftware ? 700000 : 1400000;
+    dpr = min(1.25, devicePixelRatio || 1, Math.sqrt(pixelBudget / (width * height)));
     const w = Math.round(width * dpr),
       h = Math.round(height * dpr);
     if (canvas.width !== w || canvas.height !== h) {
@@ -343,13 +474,24 @@
   function setVisible(value) {
     if (value === visible && canvas) return;
     visible = value;
-    if (grid) window.__portfolioFieldActive = visible;
+    if (grid && window.__portfolioFieldActive !== visible) {
+      window.__portfolioFieldActive = visible;
+      window.dispatchEvent(new Event('portfolio:fieldactivity'));
+    }
     if (visible) {
-      if (!canvas) mount();
-      if (canvas) resize();
+      last = performance.now();
+      if (!canvas) { mount(); geometryDirty = true; }
+      if (canvas) {
+        // A re-entry into the grid should reuse its already-rasterized buffer.
+        // Only reallocate/repaint if the physical layout really changed.
+        measureGrid();
+        if (geometryDirty || !width) resize();
+        else layout();
+      }
     } else {
       cancelAnimationFrame(raf);
       scheduled = false;
+      postWorkerState();
     }
   }
   function updatePointer(e) {
@@ -359,9 +501,17 @@
     impulse = min(1, impulse + Math.hypot(ox - px, oy - py) * 2);
     px = ox;
     py = oy;
+    if (worker) postWorkerState();
   }
   if (grid) window.addEventListener('pointermove', updatePointer, { passive: true });
-  window.addEventListener('scroll', sync, { passive: true });
+  // Coalesce multiple native/Lenis scroll notifications in the same frame.
+  window.addEventListener('scroll', () => {
+    if (!visible) return;
+    if (!scrollFrame) scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = 0;
+      sync();
+    });
+  }, { passive: true });
   window.addEventListener(
     'resize',
     () => {
@@ -388,8 +538,20 @@
   window.portfolioMotion?.reduced.addEventListener?.('change', resume);
   if ('ResizeObserver' in window)
     new ResizeObserver(() => {
+      geometryDirty = true;
+      storyAnchor = null;
       if (canvas && visible) resize();
     }).observe(grid || story);
+  if (!grid) {
+    const invalidateStory = () => { storyAnchor = null; if (visible && canvas && width) layout(); };
+    document.fonts?.ready.then(invalidateStory);
+    window.ScrollTrigger?.addEventListener('refresh', invalidateStory);
+  }
+  if (grid) {
+    window.addEventListener('load', measureGrid, { once: true });
+    document.fonts?.ready.then(measureGrid);
+    window.ScrollTrigger?.addEventListener('refresh', measureGrid);
+  }
   if (grid && 'IntersectionObserver' in window) {
     new IntersectionObserver((entries) => setVisible(entries[entries.length-1].isIntersecting), { rootMargin: '120px 0px' }).observe(
       grid,

@@ -321,7 +321,7 @@
   position: absolute;
   inset: 0;
   background: repeating-linear-gradient(transparent 0 3px, #0002 3px 4px);
-  mix-blend-mode: multiply;
+  /* Black multiply is exactly normal black alpha compositing. No backdrop pass. */
 }
 .stage-media .film-edge {
   left: var(--portfolio-gap);
@@ -442,7 +442,8 @@
   position: absolute;
   inset: 0;
   isolation: isolate;
-  perspective: 1220px;
+  /* The report fan uses exclusively planar transforms; a 3D perspective
+     establishes a redundant surface without affecting these coordinates. */
 }
 .sheet {
   transform: translateY(var(--lift, 0%)) rotate(var(--turn, 0deg));
@@ -1361,6 +1362,14 @@ main .wide-line small {
   display: block;
 }
 .robot-frame .ranging {
+  /* The dial and all three maximum-size pulses fit this sub-rectangle
+     of the original 1080 × 1047 coordinate system. Keep their precise
+     alignment, but rasterize only this region instead of the whole photo. */
+  inset: auto;
+  left: 0;
+  top: calc(45000% / 1047);
+  width: calc(42000% / 1080);
+  height: calc(41000% / 1047);
   pointer-events: none;
   opacity: 0.88;
   will-change: transform;
@@ -1414,7 +1423,8 @@ main .wide-line small {
 .crew figcaption {
   margin: 1.15em 0 0;
 }
-.showcase-film.away :is(.ranging *, .film-edge, .circuit-peek .route) {
+.showcase-film.away :is(.ranging *, .circuit-peek .route),
+.showcase-film.away .film-edge::after {
   animation-play-state: paused;
 }
 .showcase-film:has(.peel[aria-pressed='true']) .ranging * {
@@ -1464,3 +1474,35 @@ body.with-field .field-opening .kicker {
 body.with-field > .project-field {
   opacity: 0.999;
 }
+
+/* The thumbnail has intrinsic dimensions for layout stability; the original
+   in-page image was width-driven, not a fixed pixel height. */
+main img[data-responsive-rendering] {
+  height: auto;
+}
+
+main img[data-responsive-rendering][src*="class-facilitator-cert"] { aspect-ratio: 3509 / 2481; }
+main img[data-responsive-rendering][src*="07R-tim-autonav"] { aspect-ratio: 1920 / 1276; }
+main img[data-responsive-rendering][src*="06R-flofanesia"] { aspect-ratio: 1800 / 761; }
+
+/* Keep expensive surfaces promoted only while the original hero is visible. */
+.showcase-film.away .stage-media { will-change: auto; }
+
+/* Nine-slice raster of the original six paper shadow layers. A rotating sheet
+   no longer asks the renderer to evaluate two large blurs for each frame.
+   Corner and edge thickness remain fixed in CSS pixels at every breakpoint. */
+@supports (border-image-source: url("../images/report-sheet-shadow.png")) {
+  .penetration-tester .sheet { box-shadow: none; }
+  .penetration-tester .sheet::before {
+    content: "";
+    position: absolute;
+    inset: -64px;
+    border: 64px solid transparent;
+    border-image: url("../images/report-sheet-shadow.png") 128 stretch;
+    pointer-events: none;
+    z-index: -1;
+  }
+}
+
+
+body.with-field > .project-field[data-opaque-field] { opacity: 1; }

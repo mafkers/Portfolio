@@ -241,15 +241,23 @@
         onUpdate: () => focus.style.setProperty('--aim-' + axis, position[axis] + 'px'),
       });
       const x = follow('x'), y = follow('y');
-      const reset = () => { x(0); y(0); };
+      let aimFrame=0,pointerX=0,pointerY=0,focusLeft,focusTop;
+      function measureAim(){focusLeft=focus.offsetLeft;focusTop=focus.offsetTop;}
+      function aim(){
+        aimFrame=0;
+        if(focusLeft===undefined)measureAim();
+        const bounds=stage.getBoundingClientRect();
+        x(pointerX-bounds.left-focusLeft);
+        y(pointerY-bounds.top-focusTop);
+      }
+      const reset = () => { if(aimFrame)cancelAnimationFrame(aimFrame);aimFrame=0;x(0);y(0); };
       stage.addEventListener('pointermove', (e) => {
         if (e.pointerType !== 'mouse') return;
-        const bounds = stage.getBoundingClientRect();
-        x(e.clientX - bounds.left - focus.offsetLeft);
-        y(e.clientY - bounds.top - focus.offsetTop);
+        pointerX=e.clientX;pointerY=e.clientY;
+        if(!aimFrame)aimFrame=requestAnimationFrame(aim);
       }, { passive: true });
       stage.addEventListener('pointerleave', reset);
-      window.addEventListener('resize', reset);
+      window.addEventListener('resize', ()=>{focusLeft=undefined;reset();}, {passive:true});
       gsap.from('.projection', {
         clipPath: 'inset(49.9% 0)',
         duration: 1.25,

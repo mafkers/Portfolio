@@ -90,25 +90,20 @@ html.return-work::view-transition-new(root) {
   outline: 2px solid var(--arrow);
   border-radius: 2px;
 }
-.work-frame:is(:hover, :focus-within) .work-link,
-.portfolio-is-revealed .work-link {
-  color: var(--arrow);
-}
-.work-frame:is(:hover, :focus-within) .portfolio-text::after,
-.portfolio-is-revealed .portfolio-text::after {
-  transform: scaleX(1);
-  transform-origin: 0% 50%;
-}
-@media (hover: hover) and (pointer: fine) {
-  .work-frame:hover {
+@media (any-hover: hover) and (any-pointer: fine) {
+  :where(html:not([data-work-input="touch"])) .work-frame:hover .work-link,
+  .work-frame:has(.work-link:focus-visible) .work-link { color: var(--arrow); }
+  :where(html:not([data-work-input="touch"])) .work-frame:hover .portfolio-text::after,
+  .work-frame:has(.work-link:focus-visible) .portfolio-text::after {
+    transform: scaleX(1);
+    transform-origin: 0% 50%;
+  }
+  :where(html:not([data-work-input="touch"])) .work-frame:hover,
+  .work-frame:has(.work-link:focus-visible) {
     --project-preview-mask: ellipse(100% 120% at 50% 0%);
     --project-detail-transform: scale(1);
   }
-}
-.work-frame:has(.work-link:focus-visible) {
-  --project-preview-mask: ellipse(100% 120% at 50% 0%);
-  --project-detail-transform: scale(1);
-  --project-outline-opacity: 1;
+  .work-frame:has(.work-link:focus-visible) { --project-outline-opacity: 1; }
 }
 .work-glyph {
   width: 5.65cqi;
@@ -162,6 +157,8 @@ html.return-work::view-transition-new(root) {
   position: absolute;
   max-width: none;
   height: auto;
+  /* Responsive rasters share the original report page aspect. */
+  aspect-ratio: 1102 / 1426;
   box-shadow:
     0 1px 1px #08142442,
     0 3px #dde3e8,
@@ -232,9 +229,11 @@ html.to-works #ik-works {
   transform-box: fill-box;
   transition: transform var(--portfolio-animation-default);
 }
-:is(.work-frame:hover, .work-frame:focus-within, .portfolio-is-revealed) .folio-mark path[pathLength] {
+@media (any-hover: hover) and (any-pointer: fine) {
+:is(:where(html:not([data-work-input="touch"])) .work-frame:hover, .work-frame:has(.work-link:focus-visible)) .folio-mark path[pathLength] {
   stroke-dasharray: 1;
   animation: draw-project 0.87s var(--portfolio-cubic-default) both;
+}
 }
 @keyframes draw-project {
   from {
@@ -244,8 +243,10 @@ html.to-works #ik-works {
     stroke-dashoffset: 0;
   }
 }
-:is(.work-frame:hover, .work-frame:focus-within, .portfolio-is-revealed) .sensors g {
+@media (any-hover: hover) and (any-pointer: fine) {
+:is(:where(html:not([data-work-input="touch"])) .work-frame:hover, .work-frame:has(.work-link:focus-visible)) .sensors g {
   animation: range-finder 1.05s var(--portfolio-cubic-default);
+}
 }
 @keyframes range-finder {
   28% {
@@ -255,11 +256,15 @@ html.to-works #ik-works {
     transform: translateX(2.9px);
   }
 }
-:is(.work-frame:hover, .work-frame:focus-within, .portfolio-is-revealed) .frond {
+@media (any-hover: hover) and (any-pointer: fine) {
+:is(:where(html:not([data-work-input="touch"])) .work-frame:hover, .work-frame:has(.work-link:focus-visible)) .frond {
   transform: rotate(-19deg) scale(1.16);
 }
-:is(.work-frame:hover, .work-frame:focus-within, .portfolio-is-revealed) .visor {
+}
+@media (any-hover: hover) and (any-pointer: fine) {
+:is(:where(html:not([data-work-input="touch"])) .work-frame:hover, .work-frame:has(.work-link:focus-visible)) .visor {
   animation: visor 0.9s var(--portfolio-cubic-default);
+}
 }
 @keyframes visor {
   35% {
@@ -269,11 +274,15 @@ html.to-works #ik-works {
     transform: perspective(33px) rotateY(26deg);
   }
 }
-:is(.work-frame:hover, .work-frame:focus-within, .portfolio-is-revealed) .lectern path:last-child {
+@media (any-hover: hover) and (any-pointer: fine) {
+:is(:where(html:not([data-work-input="touch"])) .work-frame:hover, .work-frame:has(.work-link:focus-visible)) .lectern path:last-child {
   transform: translate(2px, -1px);
 }
-:is(.work-frame:hover, .work-frame:focus-within, .portfolio-is-revealed) .blinker {
+}
+@media (any-hover: hover) and (any-pointer: fine) {
+:is(:where(html:not([data-work-input="touch"])) .work-frame:hover, .work-frame:has(.work-link:focus-visible)) .blinker {
   animation: blink 0.74s var(--portfolio-cubic-default);
+}
 }
 @keyframes blink {
   30% {
@@ -283,11 +292,15 @@ html.to-works #ik-works {
     transform: scaleY(1.14);
   }
 }
-:is(.work-frame:hover, .work-frame:focus-within, .portfolio-is-revealed) .blinker g {
+@media (any-hover: hover) and (any-pointer: fine) {
+:is(:where(html:not([data-work-input="touch"])) .work-frame:hover, .work-frame:has(.work-link:focus-visible)) .blinker g {
   transform: translateX(2px);
 }
-:is(.work-frame:hover, .work-frame:focus-within, .portfolio-is-revealed) .dossier {
+}
+@media (any-hover: hover) and (any-pointer: fine) {
+:is(:where(html:not([data-work-input="touch"])) .work-frame:hover, .work-frame:has(.work-link:focus-visible)) .dossier {
   transform: rotate(11deg) scale(1.06);
+}
 }
 [data-work='cybersecurity-intern'] .project-card-media img {
   object-fit: cover;
@@ -413,4 +426,62 @@ body.with-field {
 html.deep-home:not(.portfolio-ik-hero-ready) .site-navigation {
   opacity: 1;
   transform: translateY(0);
+}
+
+/* Never paint a pending image or its alt/broken-image fallback inside a moving
+   mask. Keep the original elliptical reveal, scale, easing and duration. */
+#ik-works .work-frame[data-preview-pending] .project-card-detail {
+  visibility: hidden;
+}
+
+/* Keep the notched card mask, image reveal and photo scaling on distinct,
+   stable layers. The identical ellipse is scaled by its parent, exactly as
+   it was when clip-path and transform lived on the same image. Avoid the
+   late compositing swap when the old combined transition reached its end. */
+#ik-works .work-detail-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform: var(--project-detail-transform, scale(1.05));
+  transition: transform var(--portfolio-animation-default);
+}
+#ik-works .work-detail-layer .project-card-detail {
+  transform: none;
+  transition: clip-path var(--portfolio-animation-default);
+}
+@media (any-hover: hover) and (any-pointer: fine) {
+  :where(html:not([data-work-input="touch"])) #ik-works .work-frame:hover .work-detail-layer,
+  #ik-works .work-frame:has(.work-link:focus-visible) .work-detail-layer,
+  :where(html:not([data-work-input="touch"])) #ik-works .work-frame[data-reveal-active] .work-detail-layer {
+    will-change: transform;
+  }
+  :where(html:not([data-work-input="touch"])) #ik-works .work-frame:hover .project-card-detail,
+  #ik-works .work-frame:has(.work-link:focus-visible) .project-card-detail,
+  :where(html:not([data-work-input="touch"])) #ik-works .work-frame[data-reveal-active] .project-card-detail {
+    will-change: clip-path;
+  }
+}
+html.motion-reduced #ik-works .work-detail-layer { transition: none; }
+
+/* Offload the original desktop Work card offsets to the view timeline.
+   Keep the original compact viewport equation and unsupported-browser path. */
+@media (min-width: 992px) {
+  @keyframes work-card-view-progress {
+    from { transform: translate3d(0, var(--work-card-start-y), 0); }
+    to { transform: translate3d(0, 0, 0); }
+  }
+  .native-work-timeline:not(.motion-reduced) #ik-works [data-project-grid] {
+    view-timeline-name: --work-card-progress;
+    view-timeline-axis: block;
+    view-timeline-inset: 0px;
+  }
+  .native-work-timeline:not(.motion-reduced) #ik-works [data-project-grid] > .project-card {
+    --work-card-start-y: 5rem;
+    animation: work-card-view-progress 1s linear both;
+    animation-timeline: --work-card-progress;
+    animation-range: cover 0% cover 100%;
+  }
+  .native-work-timeline:not(.motion-reduced) #ik-works [data-project-grid] > .project-card:nth-child(3n+2) {
+    --work-card-start-y: 20rem;
+  }
 }

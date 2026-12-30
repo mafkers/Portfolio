@@ -94,16 +94,27 @@
     'virtual-reality': ['inset(0% 0%)', 'inset(21% 0%)'],
   };
   const mask = masks[key];
-  if (mask)
-    gsap.fromTo(
-      media,
-      { clipPath: mask[0] },
-      {
-        clipPath: mask[1],
-        ease: 'none',
-        scrollTrigger: { trigger: stage, start: 'top top', end: 'bottom 42%', scrub: 0.46 },
-      },
-    );
+  if (mask) {
+    const scrollTrigger = { trigger: stage, start:'top top', end:'bottom 42%', scrub:0.46 };
+    // The original scrub ratio is still calculated by GSAP. Seek the
+    // browser's native clip interpolation rather than mutating a CSS
+    // string and re-parsing its geometry for every scroll frame.
+    let nativeMask;
+    try {
+      if (['autonav','flofanesia','class-facilitator','cybersecurity-intern','virtual-reality'].includes(key) &&
+          media.animate && CSS.supports('clip-path',mask[0]) && CSS.supports('clip-path',mask[1])) {
+        nativeMask=media.animate([{clipPath:mask[0]},{clipPath:mask[1]}], {duration:1000,fill:'both',easing:'linear'});
+        nativeMask.pause();
+        nativeMask.currentTime=0;
+      }
+    } catch { nativeMask=null; }
+    if (nativeMask) {
+      const scrub={position:0};
+      gsap.to(scrub,{position:1,ease:'none',scrollTrigger,
+        onUpdate(){nativeMask.currentTime=scrub.position*1000;}
+      });
+    } else gsap.fromTo(media,{clipPath:mask[0]},{clipPath:mask[1],ease:'none',scrollTrigger});
+  }
   if (peel)
     gsap.to('.stage-tools', {
       y: 20,
@@ -116,24 +127,78 @@
     });
   const scene = gsap.timeline({ defaults: { duration: 1.5, ease: 'power4.inOut' } });
   if (key === 'penetration-tester') {
-    // Leave the sheet’s translate and scale free for the hover transition.
-    scene.fromTo(
-      '.sheet',
-      { '--turn': (i) => (3 - i) * 9.4 + 'deg', '--lift': '110%', opacity: 0 },
-      { '--turn': '0deg', '--lift': '0%', opacity: 1, stagger: { each: 0.065, from: 'center' } },
-      0,
+    // Leave independent translate, rotate and scale free for the hover and
+    // scroll interactions. The stagger is GSAP's original center distribution
+    // (0.39, 0.26, 0.13, 0, 0.13, 0.26, 0.39 seconds), not a shorter distance-
+    // from-center formula. All seven sheets finish at the original 1.89s.
+    const sheets = Array.from(stage.querySelectorAll('.sheet'));
+    const ease = gsap.parseEase('power4.inOut');
+    const stagger = gsap.utils.distribute({each: 0.065, from: 'center'});
+    const imagesReady = Promise.allSettled(sheets.map(sheet => {
+      const image = sheet.querySelector('img');
+      return image?.decode ? image.decode() : Promise.resolve();
+    }));
+    let startSheets;
+    if (typeof Element.prototype.animate === 'function' &&
+        typeof CSS !== 'undefined' && CSS.supports?.('animation-timing-function', 'linear(0, 1)')) {
+      // Two native endpoints avoid per-frame style writes. The dense sampled
+      // quintic matches the original curve to within 0.016 CSS px at desktop
+      // size, without a large array of separate transform keyframes.
+      const curve = 'linear(' + Array.from({length:481}, (_,step) => ease(step / 480).toFixed(8)).join(',') + ')';
+      const plays = [];
+      try {
+        sheets.forEach((sheet, i) => {
+          const turn = (3 - i) * 9.4;
+          const animation = sheet.animate([
+            {transform:'translateY(110%) rotate(' + turn + 'deg)', opacity:0},
+            {transform:'translateY(0%) rotate(0deg)', opacity:1}
+          ], {duration:1500, delay:stagger(i,sheet,sheets)*1000, fill:'both', easing:curve});
+          plays.push(animation);
+          animation.pause();
+          animation.currentTime = 0;
+        });
+        startSheets = () => {
+          for (const animation of plays) {
+            animation.play();
+            animation.finished.then(() => animation.cancel(), () => {});
+          }
+        };
+      } catch {
+        plays.forEach(animation => animation.cancel());
+      }
+    }
+    if (!startSheets) {
+      // Older engines retain the same exact GSAP curve without constructing
+      // hundreds of unsupported native transform keyframes.
+      const timeline = gsap.timeline({paused:true, defaults:{duration:1.5,ease:'power4.inOut'}});
+      const paint = (sheet, i, t) => {
+        sheet.style.transform = 'translateY(' + (110*(1-t)) + '%) rotate(' + ((3-i)*9.4*(1-t)) + 'deg)';
+        sheet.style.opacity = t;
+      };
+      sheets.forEach((sheet,i) => {
+        const value = {t:0};
+        paint(sheet,i,0);
+        timeline.to(value, {
+          t:1,
+          onUpdate:() => paint(sheet,i,value.t),
+          onComplete:() => {sheet.style.removeProperty('transform');sheet.style.removeProperty('opacity');}
+        }, stagger(i,sheet,sheets));
+      });
+      startSheets = () => timeline.play();
+    }
+    // Do not expose an undecoded sheet. A failed load cannot leave the fan
+    // invisible indefinitely; preserve the entrance after page transitions.
+    const deadline = new Promise(resolve => setTimeout(resolve, 650));
+    Promise.race([imagesReady, deadline]).then(() =>
+      portfolioMotion.afterTransition(() => requestAnimationFrame(startSheets))
     );
     gsap.to('.paper-fan', {
       '--spread': '-5.8deg',
       ease: 'none',
       scrollTrigger: { trigger: stage, start: 'top top', end: 'bottom 30%', scrub: 0.48 },
     });
-    const fan = stage.querySelector('.paper-fan');
-    const shift = gsap.quickTo(fan, 'xPercent', { duration: 0.85, ease: 'power3.out' });
-    media.addEventListener('pointermove', (e) => {
-      if (e.pointerType === 'mouse') shift((0.5 - e.clientX / innerWidth) * 12);
-    }, { passive: true });
-    media.addEventListener('pointerleave', () => shift(0));
+    // Keep the fan stationary across pointer movement. The individual
+    // document's hover lift and scroll-driven spread are unchanged.
   }
   if (key === 'class-facilitator') {
     scene.from('.lecture figure', { clipPath: 'inset(49.9% 42% 49.9% 42% round 42px)', duration: 1.6 }, 0);

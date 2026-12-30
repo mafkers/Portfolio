@@ -4,6 +4,55 @@
     else mount();
   }
 
+  // Identical static path data shares its measured user-unit length.
+  // The browser still measures any new path once; no approximated path math.
+  const pathLengthCache=new Map(), dashCache=new WeakMap();
+  function pathLength(path){
+    const key=path.getAttribute('d');
+    if(!key)return path.getTotalLength();
+    if(!pathLengthCache.has(key))pathLengthCache.set(key,path.getTotalLength());
+    return pathLengthCache.get(key);
+  }
+  function setDash(path,value){
+    const next=String(value);
+    if(dashCache.get(path)===next)return;
+    dashCache.set(path,next);
+    path.style.strokeDashoffset=next;
+  }
+
+  // Only known document-flow targets use this cache. Sticky/animated SVG
+  // needle positions continue to use live screen-space rectangles.
+  let geometryEpoch=0, geometryObserver;
+  const geometryCache=new WeakMap(), geometryObserved=new WeakSet();
+  function invalidateGeometry(){geometryEpoch++;}
+  function staticVertical(el){
+    if(!window.__portfolioHomeTextReady||!('ResizeObserver' in window))return el.getBoundingClientRect();
+    if(!geometryObserver){
+      geometryObserver=new ResizeObserver(invalidateGeometry);
+      const observe=node=>{geometryObserver.observe(node);geometryObserved.add(node);};
+      observe(document.body);
+      document.querySelectorAll('main section,.portfolio-sticky-track').forEach(observe);
+      window.addEventListener('resize',invalidateGeometry,{passive:true});
+      window.addEventListener('pageshow',invalidateGeometry,{passive:true});
+      window.visualViewport?.addEventListener('resize',invalidateGeometry,{passive:true});
+      document.fonts?.ready.then(invalidateGeometry);
+      window.ScrollTrigger?.addEventListener('refresh',invalidateGeometry);
+    }
+    if(!geometryObserved.has(el)){geometryObserver.observe(el);geometryObserved.add(el);}
+    const y=window.scrollY, viewport=window.innerHeight;
+    let value=geometryCache.get(el);
+    if(!value||value.epoch!==geometryEpoch||value.viewport!==viewport){
+      const rect=el.getBoundingClientRect();
+      value={epoch:geometryEpoch,viewport,top:rect.top+y,bottom:rect.bottom+y,height:rect.height};
+      geometryCache.set(el,value);
+    }
+    const result={top:value.top-y,bottom:value.bottom-y,height:value.height};
+    // Exact live geometry near all reveal thresholds, even if a sibling
+    // changed size during the current scroll frame. Only skip distant reads.
+    if(result.top<viewport*2&&result.bottom>-viewport*2)return el.getBoundingClientRect();
+    return result;
+  }
+
   function easeInOutQuartHandler(t) {
     return t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2;
   }
@@ -18,11 +67,11 @@
     if (!logo) return;
 
     var pens = Array.prototype.slice.call(logo.querySelectorAll('.portfolio-ik-il7-pen'));
-    var lens = pens.map(p => Math.ceil(p.getTotalLength()) + 4);
+    var lens = pens.map(p => Math.ceil(pathLength(p)) + 4);
     pens.forEach(function(p, i) {
       var l = lens[i];
       p.style.strokeDasharray = l + ' ' + (l * 2);
-      p.style.strokeDashoffset = l;
+      setDash(p,l);
     });
 
     var state = 'idle';
@@ -62,9 +111,9 @@
       if (navMiddle) navMiddle.classList.remove('portfolio-ik-logo-hidden');
       runSequentialHandler(1110, function(i, t) {
         var e = easeInOutQuartHandler(t);
-        pens[i].style.strokeDashoffset = ((1 - e) * lens[i]).toFixed(2);
+        setDash(pens[i],((1 - e) * lens[i]).toFixed(2));
       }, function() {
-        pens.forEach(function(p) { p.style.strokeDashoffset = '0'; });
+        pens.forEach(p=>setDash(p,0));
         state = 'on';
       });
     }
@@ -75,9 +124,9 @@
       if (navMiddle) navMiddle.classList.add('portfolio-ik-logo-hidden');
       runSequentialHandler(670, function(i, t) {
         var e = easeInOutQuartHandler(t);
-        pens[i].style.strokeDashoffset = (-e * lens[i]).toFixed(2);
+        setDash(pens[i],(-e * lens[i]).toFixed(2));
       }, function() {
-        pens.forEach(function(p, idx) { p.style.strokeDashoffset = (-lens[idx]).toFixed(2); });
+        pens.forEach((p,idx)=>setDash(p,(-lens[idx]).toFixed(2)));
         state = 'idle';
       });
     }
@@ -88,14 +137,14 @@
       // Unwrite sequentially (I -> L -> 7), then rewrite sequentially (I -> L bottom-to-top -> 7)
       runSequentialHandler(560, function(i, t) {
         var e = easeInOutQuartHandler(t);
-        pens[i].style.strokeDashoffset = (-e * lens[i]).toFixed(2);
+        setDash(pens[i],(-e * lens[i]).toFixed(2));
       }, function() {
-        pens.forEach(function(p, idx) { p.style.strokeDashoffset = lens[idx]; });
+        pens.forEach((p,idx)=>setDash(p,lens[idx]));
         runSequentialHandler(970, function(i, t) {
           var e = easeInOutQuartHandler(t);
-          pens[i].style.strokeDashoffset = ((1 - e) * lens[i]).toFixed(2);
+          setDash(pens[i],((1 - e) * lens[i]).toFixed(2));
         }, function() {
-          pens.forEach(function(p) { p.style.strokeDashoffset = '0'; });
+          pens.forEach(p=>setDash(p,0));
           state = 'on';
         });
       });
@@ -125,7 +174,7 @@
     for (var i = 0; i < paths.length; i++) {
       var l = lengths[i];
       var seg = Math.min(l, Math.max(0, drawn - acc));
-      paths[i].style.strokeDashoffset = (l - seg).toFixed(2);
+      setDash(paths[i],(l - seg).toFixed(2));
       acc += l;
     }
   }
@@ -134,10 +183,10 @@
     var svgs = document.querySelectorAll('svg.portfolio-ik-sig-live');
     svgs.forEach(function(svg) {
       var paths = Array.prototype.slice.call(svg.querySelectorAll('.portfolio-ik-sig-stroke'));
-      var lengths = paths.map(p => Math.ceil(p.getTotalLength()));
+      var lengths = paths.map(p => Math.ceil(pathLength(p)));
       paths.forEach(function(p, i) {
         p.style.strokeDasharray = lengths[i];
-        p.style.strokeDashoffset = lengths[i];
+        setDash(p,lengths[i]);
       });
       var totalLen = lengths.reduce(function(a, b) { return a + b; }, 0) || 1;
       var mode = svg.getAttribute('data-portfolio-ik-sig');
@@ -146,23 +195,26 @@
         var tracker = document.querySelector('.intro-motion-tracker') || svg.closest('section') || svg;
         var curP = 0;
         var targetP = 0;
-        var computeTargetHandler = function() {
-          var r = tracker.getBoundingClientRect();
-          var startY = window.innerHeight * 0.5;
-          var endY = window.innerHeight * 0.8;
-          var dist = Math.max(220, r.height - (endY - startY));
-          targetP = Math.min(1, Math.max(0, (startY - r.top) / dist));
-        };
-        window.addEventListener('scroll', computeTargetHandler, { passive: true });
-        window.addEventListener('resize', computeTargetHandler, { passive: true });
-        computeTargetHandler();
-        (function tickHandler() {
-          requestAnimationFrame(tickHandler);
+        var signatureFrame = 0;
+        function tickHandler() {
+          signatureFrame = 0;
           if (curP === targetP) return;
           curP += (targetP - curP) * 0.12;
           if (Math.abs(targetP - curP) < 0.0005) curP = targetP;
           applyProgressToPathsHandler(paths, lengths, totalLen, curP);
-        })();
+          if (curP !== targetP) signatureFrame=requestAnimationFrame(tickHandler);
+        }
+        var computeTargetHandler = function() {
+          var r = tracker.matches('.intro-motion-tracker') ? staticVertical(tracker) : tracker.getBoundingClientRect();
+          var startY = window.innerHeight * 0.5;
+          var endY = window.innerHeight * 0.8;
+          var dist = Math.max(220, r.height - (endY - startY));
+          targetP = Math.min(1, Math.max(0, (startY - r.top) / dist));
+          if (!signatureFrame && targetP !== curP) signatureFrame=requestAnimationFrame(tickHandler);
+        };
+        window.addEventListener('scroll', computeTargetHandler, { passive: true });
+        window.addEventListener('resize', computeTargetHandler, { passive: true });
+        computeTargetHandler();
       } else {
         var host = svg.closest('section') || svg.parentElement || svg;
         var state = 'idle';
@@ -182,7 +234,7 @@
         }
 
         function checkPlayHandler() {
-          var r = host.getBoundingClientRect();
+          var r = window.portfolioHome && host.matches('section,footer') ? staticVertical(host) : host.getBoundingClientRect();
           var vh = window.innerHeight || 800;
           if (r.top <= vh * 0.68 && r.bottom >= vh * 0.15) {
             if (state === 'idle') {
@@ -293,7 +345,19 @@
       hasPointer = true;
     }, { passive: true });
 
-    const list = [];
+    const list = [], pathLengths = [];
+    let compassFrame = 0;
+    const visibility = 'IntersectionObserver' in window ? new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const inst = list.find(x => x.host === entry.target);
+        if (inst) { inst.visible = entry.isIntersecting; if (inst.visible) inst.dirty = true; }
+      }
+      scheduleCompass();
+    }, {rootMargin:'60px 0px'}) : null;
+    function scheduleCompass() {
+      if (!compassFrame && !document.hidden && list.some(inst=>inst.visible||inst.playing||(inst.mode==='scroll'&&inst.progress!==inst.targetProgress)))
+        compassFrame=requestAnimationFrame(compassLoopHandler);
+    }
     function buildCompass(host) {
       var mode = host.getAttribute('data-portfolio-ik-compass') || 'play';
       var col = host.getAttribute('data-portfolio-ik-color') || '';
@@ -301,8 +365,8 @@
       host.innerHTML = drawCompassMarkup(accent);
       var svg = host.querySelector('svg.portfolio-ik-compass-svg');
       var needle = svg.querySelector('[data-portfolio-ik-needle]');
-      var strokes = Array.prototype.slice.call(svg.querySelectorAll('.ik-cp')).map(function(targetElement) {
-        var l = Math.ceil(targetElement.getTotalLength()) + 1;
+      var strokes = Array.prototype.slice.call(svg.querySelectorAll('.ik-cp')).map(function(targetElement, i) {
+        var l = pathLengths[i] || (pathLengths[i] = Math.ceil(targetElement.getTotalLength()) + 1);
         var tier = targetElement.classList.contains('ik-cp-t1') ? 0 : (targetElement.classList.contains('ik-cp-t2') ? 1 : 2);
         return { el: targetElement, len: l, tier: tier };
       });
@@ -325,13 +389,16 @@
         playStart: mode === 'instant' ? performance.now() + 260 : 0,
         done: false,
         angle: -25,
-        vel: 0
+        vel: 0,
+        visible: !visibility,
+        dirty: true
       };
     }
 
     function attach(host) {
       const inst = buildCompass(host);
       list.push(inst);
+      visibility?.observe(host);
       inst.strokes.forEach(function(s) {
         s.el.style.strokeDasharray = s.len;
         s.el.style.strokeDashoffset = s.len;
@@ -349,11 +416,12 @@
         var delayFrac = s.tier * 0.16;
         var span = 0.68;
         var localT = Math.min(1, Math.max(0, (clamped - delayFrac) / span));
-        s.el.style.strokeDashoffset = ((1 - easeOutCubicHandler(localT)) * s.len).toFixed(2);
+        const nextOffset=((1 - easeOutCubicHandler(localT)) * s.len).toFixed(2);
+        if (s.lastOffset !== nextOffset) { s.lastOffset=nextOffset; s.el.style.strokeDashoffset=nextOffset; }
       });
       var fillT = Math.min(1, Math.max(0, (clamped - 0.36) / 0.48));
       var fOp = easeOutCubicHandler(fillT).toFixed(3);
-      inst.fills.forEach(function(f) { f.style.opacity = fOp; });
+      if (inst.lastFill !== fOp) { inst.lastFill=fOp; inst.fills.forEach(function(f) { f.style.opacity = fOp; }); }
     }
 
     // Restart the navigation compass when the menu opens.
@@ -375,6 +443,7 @@
             drawCompassProgress(inst, 0);
           }
         });
+        scheduleCompass();
       });
       mo.observe(navHam, { attributes: true, attributeFilter: ['aria-expanded'] });
     }
@@ -383,12 +452,12 @@
       var vh = window.innerHeight || 800;
       list.forEach(function(inst) {
         if (inst.mode === 'scroll') {
-          var r = inst.targetEl.getBoundingClientRect();
+          var r = window.portfolioHome && inst.targetEl.matches('section') ? staticVertical(inst.targetEl) : inst.targetEl.getBoundingClientRect();
           // start="top bottom" (r.top === vh), end="bottom center" (r.bottom === vh*0.5)
           var total = Math.max(180, (vh + r.height) - (vh * 0.5));
           inst.targetProgress = Math.min(1, Math.max(0, (vh - r.top) / total));
         } else if (inst.mode === 'play') {
-          var rp = inst.host.getBoundingClientRect();
+          var rp = window.portfolioHome && inst.host.closest('section') ? staticVertical(inst.host) : inst.host.getBoundingClientRect();
           if (rp.top <= vh * 0.82 && rp.bottom >= 0) {
             if (!inst.playing && !inst.done) {
               inst.playing = true;
@@ -405,6 +474,7 @@
           }
         }
       });
+      scheduleCompass();
     }
 
     window.addEventListener('scroll', updateTriggersHandler, { passive: true });
@@ -424,30 +494,30 @@
       updateTriggersHandler();
     }
 
-    (function compassLoopHandler(now) {
+    function compassLoopHandler(now) {
+      compassFrame=0;
+      if (document.hidden) return;
+      // Read dimensions as a batch before writing any SVG transforms.
+      var rects=list.map(inst=>inst.visible?inst.svg.getBoundingClientRect():null);
       for (var i = 0; i < list.length; i++) {
         var inst = list[i];
 
-        // 1. State machine progress
         if (inst.mode === 'scroll' && inst.progress !== inst.targetProgress) {
           inst.progress += (inst.targetProgress - inst.progress) * 0.12;
           if (Math.abs(inst.targetProgress - inst.progress) < 0.0005) inst.progress = inst.targetProgress;
-          drawCompassProgress(inst, inst.progress);
+          inst.dirty = true;
         } else if (inst.playing) {
           var elapsed = now - inst.playStart;
           if (elapsed >= 0) {
             var p = Math.min(1, elapsed / 1350);
-            inst.progress = p;
-            drawCompassProgress(inst, p);
-            if (p >= 1) {
-              inst.playing = false;
-              inst.done = true;
-            }
+            inst.progress = p; inst.dirty=true;
+            if (p >= 1) { inst.playing = false; inst.done = true; }
           }
         }
 
-        // 2. Live magnetic compass needle tracking cursor (body 100% static!)
-        var rect = inst.svg.getBoundingClientRect();
+        var rect=rects[i];
+        if (!inst.visible || !rect) continue;
+        if (inst.dirty) { drawCompassProgress(inst, inst.progress); inst.dirty=false; }
         if (rect.width > 0 && rect.height > 0 && rect.bottom >= -60 && rect.top <= (window.innerHeight + 60)) {
           var cxS = rect.left + rect.width * 0.5;
           var cyS = rect.top + rect.height * (49 / 92);
@@ -458,11 +528,14 @@
           inst.vel += diff * 0.085;
           inst.vel *= 0.85;
           inst.angle += inst.vel;
-          inst.needle.setAttribute('transform', 'rotate(' + inst.angle.toFixed(2) + ' 90 60)');
+          var transform='rotate(' + inst.angle.toFixed(2) + ' 90 60)';
+          if (inst.lastTransform!==transform) {inst.lastTransform=transform;inst.needle.setAttribute('transform',transform);}
         }
       }
-      requestAnimationFrame(compassLoopHandler);
-    })(performance.now());
+      scheduleCompass();
+    }
+    document.addEventListener('visibilitychange',scheduleCompass);
+    scheduleCompass();
   }
 
   function mountEmblems() {
@@ -496,13 +569,15 @@
     var scrollVel = 0;
     var lastTime = performance.now();
 
+    let marqueeFrame=0, marqueeVisible=!('IntersectionObserver' in window);
+    function queueMarquee(){
+      if (!marqueeFrame && marqueeVisible && !document.hidden) marqueeFrame=requestAnimationFrame(tickHandler);
+    }
     function tickHandler(now){
-      requestAnimationFrame(tickHandler);
+      marqueeFrame=0;
+      if(!marqueeVisible||document.hidden)return;
       var dt = Math.min((now - lastTime) * 0.001, 0.05);
       lastTime = now;
-
-      var rect = layer.getBoundingClientRect();
-      if (rect.bottom < -120 || rect.top > window.innerHeight + 120) return;
 
       var curY = window.scrollY;
       var instVel = Math.abs(curY - lastScrollY);
@@ -519,8 +594,13 @@
         if (s.dir > 0 && s.x >= 0) s.x -= s.segW;
         s.el.style.transform = 'translate3d(' + s.x.toFixed(2) + 'px, 0, 0)';
       });
+      queueMarquee();
     }
-    requestAnimationFrame(tickHandler);
+    if ('IntersectionObserver' in window) new IntersectionObserver(([entry])=>{
+      marqueeVisible=entry.isIntersecting;lastTime=performance.now();queueMarquee();
+    },{rootMargin:'120px 0px'}).observe(layer);
+    document.addEventListener('visibilitychange',()=>{lastTime=performance.now();queueMarquee();});
+    queueMarquee();
   }
 
   function mountPhraseMotion(){
@@ -588,7 +668,7 @@
 
       var scrollTrack = containerElement.querySelector('.portfolio-ik-orb-track');
       var head  = containerElement.querySelector('.portfolio-ik-orb-head');
-      var totalLen = scrollTrack.getTotalLength();
+      var totalLen = pathLength(scrollTrack);
       var lapLen = totalLen * 0.5; // 1 full rounded-square perimeter (~45.5px)
       // At rest: crisp 90-deg bent L-arrow ending DEAD-STRAIGHT on the top horizontal edge (exact 0° heading!)
       var baseSegLen = lapLen * 0.355;
@@ -603,15 +683,14 @@
         var tailPos = restTail + eased * lapLen;
         var headPos = tailPos + segLen;
 
-        // Place visible stroke window [tailPos .. headPos] seamlessly on 2-lap track
-        scrollTrack.style.strokeDasharray = segLen.toFixed(2) + ' ' + totalLen.toFixed(2);
-        scrollTrack.style.strokeDashoffset = (-tailPos).toFixed(2);
-
-        // Compute exact leading point & tangent angle along the rounded square
+        // Measure the exact same leading point and tangent before writing SVG
+        // styles; a read after a dash-array write can force layout each frame.
         var hSample = headPos % lapLen;
         var p1 = scrollTrack.getPointAtLength(hSample);
         var p0 = scrollTrack.getPointAtLength((hSample - 0.6 + lapLen) % lapLen);
         var ang = Math.atan2(p1.y - p0.y, p1.x - p0.x) * (180 / Math.PI);
+        scrollTrack.style.strokeDasharray = segLen.toFixed(2) + ' ' + totalLen.toFixed(2);
+        scrollTrack.style.strokeDashoffset = (-tailPos).toFixed(2);
         head.setAttribute('transform', 'translate(' + p1.x.toFixed(2) + ' ' + p1.y.toFixed(2) + ') rotate(' + ang.toFixed(2) + ')');
       }
 
@@ -651,27 +730,32 @@
     if (items.length < 2) return;
     // Exact reef.riv (off-icons) Solo timeline: 40 frames @ 60fps, speed 0.45x, hard-cut every 10 frames (370.37ms)
     var STEP_MS = (10 / (60 * 0.45)) * 1000;
-    var count = items.length;
-    var activeIdx = 0;
-    var elapsed = 0;
-    var lastTs = null;
-
-    function tickHandler(now){
-      requestAnimationFrame(tickHandler);
-      if (document.hidden) { lastTs = null; return; }
-      var r = host.getBoundingClientRect();
-      if (r.bottom < -120 || r.top > window.innerHeight + 120) { lastTs = null; return; }
-      if (lastTs === null) { lastTs = now; return; }
-      elapsed += Math.min(now - lastTs, 100);
-      lastTs = now;
-      var nextIdx = Math.floor(elapsed / STEP_MS) % count;
-      if (nextIdx !== activeIdx) {
-        items[activeIdx].classList.remove('portfolio-is-active');
-        activeIdx = nextIdx;
-        items[activeIdx].classList.add('portfolio-is-active');
-      }
+    var count = items.length, activeIdx = 0, elapsed = 0, lastTs = null, timer = 0;
+    var visible = !('IntersectionObserver' in window);
+    function pause(){
+      clearTimeout(timer); timer=0;
+      if(lastTs!==null){elapsed+=performance.now()-lastTs;lastTs=null;}
     }
-    requestAnimationFrame(tickHandler);
+    function tick(){
+      timer=0;
+      if(!visible||document.hidden){pause();return;}
+      var now=performance.now();
+      if(lastTs!==null) elapsed+=now-lastTs;
+      lastTs=now;
+      var nextIdx=Math.floor(elapsed/STEP_MS)%count;
+      if(nextIdx!==activeIdx){
+        items[activeIdx].classList.remove('portfolio-is-active');
+        activeIdx=nextIdx;items[activeIdx].classList.add('portfolio-is-active');
+      }
+      timer=setTimeout(tick,Math.max(1,STEP_MS-elapsed%STEP_MS));
+    }
+    if('IntersectionObserver' in window)new IntersectionObserver(([entry])=>{
+      visible=entry.isIntersecting;
+      if(visible&&!document.hidden&&!timer)tick();
+      else if(!visible)pause();
+    },{rootMargin:'120px 0px'}).observe(host);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();else if(visible&&!timer)tick();});
+    if(visible)tick();
   }
 
   function mountAnchorIndicators(){ drawInactiveIcons(); }

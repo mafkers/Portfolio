@@ -395,25 +395,17 @@
       color var(--portfolio-animation-default);
   }
 
-  @media (hover: hover) and (pointer: fine) {
-    [data-project-entry]:hover {
+  @media (any-hover: hover) and (any-pointer: fine) {
+    :where(html:not([data-work-input="touch"])) [data-project-entry]:hover {
         --project-preview-mask: ellipse(100% 120% at 50% 0%);
         --project-detail-transform: scale(1);
     }
-    .project-card:hover {
+    :where(html:not([data-work-input="touch"])) .project-card:hover {
         --project-cover-transform: scale(1.1);
         --project-bridge-color: var(--color-accent);
         --project-outline-opacity: 1;
     }
   }
-
-  .project-card.portfolio-is-revealed {
-    --project-preview-mask: ellipse(100% 120% at 50% 0%);
-    --project-detail-transform: scale(1);
-    --project-cover-transform: scale(1.1);
-    --project-bridge-color: var(--color-accent);
-    --project-outline-opacity: 1;
-}
 
   @media (min-width: 1920px) {
     .portfolio-marquee-offest-wrap {

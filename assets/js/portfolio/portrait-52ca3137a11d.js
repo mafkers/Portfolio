@@ -28,7 +28,7 @@
           alpha: true,
           premultipliedAlpha: false,
           antialias: true,
-          powerPreference: 'high-performance'
+          powerPreference: 'default'
         });
         if (!gl || gl.isContextLost() || typeof portraitShaders === 'undefined') {
           showStaticPortrait();
@@ -51,7 +51,8 @@
     canvas.addEventListener('webglcontextrestored', startRenderer);
     window.addEventListener('online', startRenderer);
     // Avoid compiling the hero WebGL2 fluid pipeline when landing deep on #ik-works.
-    if (canvas.getBoundingClientRect().bottom <= -window.innerHeight && 'IntersectionObserver' in window) {
+    if ((!window.portfolioHome || window.portfolioHome.away) &&
+        canvas.getBoundingClientRect().bottom <= -window.innerHeight && 'IntersectionObserver' in window) {
       const heroObserver = new IntersectionObserver(entries => {
         if (!entries.some(entry => entry.isIntersecting)) return;
         heroObserver.disconnect();
@@ -81,32 +82,42 @@
     var texType = useFloat ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
 
     function compilePortraitShader(type, src) {
-      var s = gl.createShader(type);
-      gl.shaderSource(s, src);
-      gl.compileShader(s);
-      cleanup.push(() => gl.deleteShader(s));
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-        throw new Error(gl.getShaderInfoLog(s) || 'Portrait shader compilation failed');
-      }
-      return s;
-    }
-    function linkPortraitPass(fsSrc) {
-      var p = gl.createProgram();
-      cleanup.push(() => gl.deleteProgram(p));
-      gl.attachShader(p, compilePortraitShader(gl.VERTEX_SHADER, portraitShaders.vertex));
-      gl.attachShader(p, compilePortraitShader(gl.FRAGMENT_SHADER, fsSrc));
-      gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-        throw new Error(gl.getProgramInfoLog(p) || 'Portrait program could not be linked');
-      }
-      return p;
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, src);
+      gl.compileShader(shader);
+      cleanup.push(() => gl.deleteShader(shader));
+      return shader;
     }
 
-    const programs = {};
+    // Every pass uses the same vertex shader. Submit all compilation/link
+    // work once, then check link status. Reading each COMPILE_STATUS before
+    // the next shader is submitted serializes the graphics driver on startup.
+    const vertexShader = compilePortraitShader(gl.VERTEX_SHADER, portraitShaders.vertex);
+    const programs = {}, fragments = {};
     for (const [name, source] of Object.entries(portraitShaders.passes)) {
-      programs[name] = linkPortraitPass(source);
+      const fragment = fragments[name] = compilePortraitShader(gl.FRAGMENT_SHADER, source);
+      const program = programs[name] = gl.createProgram();
+      cleanup.push(() => gl.deleteProgram(program));
+      gl.attachShader(program, vertexShader);
+      gl.attachShader(program, fragment);
+      gl.linkProgram(program);
+    }
+    for (const [name, program] of Object.entries(programs)) {
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(program) || gl.getShaderInfoLog(fragments[name]) ||
+          gl.getShaderInfoLog(vertexShader) || 'Portrait program could not be linked');
+      }
     }
 
+    // Uniform locations are invariant after linking; a per-frame lookup can
+    // force synchronization with the GL driver. Cache all locations once.
+    const uniforms = {};
+    uniforms.composite = {uAspect:gl.getUniformLocation(programs.composite,'uAspect'),uBounds:gl.getUniformLocation(programs.composite,'uBounds'),uFilter:gl.getUniformLocation(programs.composite,'uFilter'),uMouse:gl.getUniformLocation(programs.composite,'uMouse'),uScroll:gl.getUniformLocation(programs.composite,'uScroll'),uSigLock:gl.getUniformLocation(programs.composite,'uSigLock'),uSimSize:gl.getUniformLocation(programs.composite,'uSimSize'),uSuit:gl.getUniformLocation(programs.composite,'uSuit'),uSweater:gl.getUniformLocation(programs.composite,'uSweater'),uTime:gl.getUniformLocation(programs.composite,'uTime'),uVelocity:gl.getUniformLocation(programs.composite,'uVelocity')};
+    uniforms.deposit = {uEnd:gl.getUniformLocation(programs.deposit,'uEnd'),uForce:gl.getUniformLocation(programs.deposit,'uForce'),uRadiusUv:gl.getUniformLocation(programs.deposit,'uRadiusUv'),uStart:gl.getUniformLocation(programs.deposit,'uStart'),uTarget:gl.getUniformLocation(programs.deposit,'uTarget')};
+    uniforms.divergence = {uDt:gl.getUniformLocation(programs.divergence,'uDt'),uPx:gl.getUniformLocation(programs.divergence,'uPx'),uVelocity:gl.getUniformLocation(programs.divergence,'uVelocity')};
+    uniforms.gradient = {uDt:gl.getUniformLocation(programs.gradient,'uDt'),uPressure:gl.getUniformLocation(programs.gradient,'uPressure'),uPx:gl.getUniformLocation(programs.gradient,'uPx'),uVelocity:gl.getUniformLocation(programs.gradient,'uVelocity')};
+    uniforms.pressure = {uDivergence:gl.getUniformLocation(programs.pressure,'uDivergence'),uPressure:gl.getUniformLocation(programs.pressure,'uPressure'),uPx:gl.getUniformLocation(programs.pressure,'uPx'),uStraightness:gl.getUniformLocation(programs.pressure,'uStraightness')};
+    uniforms.transport = {uDissipation:gl.getUniformLocation(programs.transport,'uDissipation'),uDt:gl.getUniformLocation(programs.transport,'uDt'),uFboSize:gl.getUniformLocation(programs.transport,'uFboSize'),uVelocity:gl.getUniformLocation(programs.transport,'uVelocity')};
     var vao = gl.createVertexArray();
     cleanup.push(() => gl.deleteVertexArray(vao));
     gl.bindVertexArray(vao);
@@ -218,8 +229,10 @@
     var texSuit = uploadPortraitImage('assets/images/hero-suit-studio.webp', function () { suitReady = true; });
 
     function fitCanvasToPortrait() {
-      var dpr = Math.min(window.devicePixelRatio || 1, 2);
       var rect = canvas.parentElement.getBoundingClientRect();
+      const lowMemory = !!navigator.deviceMemory && navigator.deviceMemory <= 4;
+      const budget = lowMemory ? 1800000 : 3600000;
+      var dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(budget / Math.max(1,rect.width*rect.height)));
       var w = Math.max(1, Math.floor(rect.width * dpr));
       var h = Math.max(1, Math.floor(rect.height * dpr));
       if (canvas.width !== w || canvas.height !== h) {
@@ -229,6 +242,11 @@
     }
     fitCanvasToPortrait();
     listen(window, 'resize', fitCanvasToPortrait);
+    if ('ResizeObserver' in window) {
+      const observer=new ResizeObserver(fitCanvasToPortrait);
+      observer.observe(canvas.parentElement);
+      cleanup.push(()=>observer.disconnect());
+    }
 
     // Smooth input tracking + exact c9 autonomous idle wave (2500ms initial, 2000ms after mouse stop)
     var pointerActivity = {
@@ -346,10 +364,32 @@
     var startMs = performance.now();
     var lastFrameMs = startMs;
 
-    let frameRequest;
+    let frameRequest=0;
+    let portraitVisible=true;
+    let fluidSettled=false;
+    function schedulePortrait(){
+      if(!frameRequest && portraitVisible && !document.hidden) frameRequest=requestAnimationFrame(paintFrame);
+    }
+    if('IntersectionObserver' in window){
+      const visibility=new IntersectionObserver(([entry])=>{
+        portraitVisible=entry.isIntersecting;
+        if(!portraitVisible){cancelAnimationFrame(frameRequest);frameRequest=0;}
+        else {lastFrameMs=performance.now();schedulePortrait();}
+      },{rootMargin:'120px 0px'});
+      visibility.observe(canvas);
+      cleanup.push(()=>visibility.disconnect());
+    }
+    listen(document,'visibilitychange',()=>{
+      if(document.hidden){cancelAnimationFrame(frameRequest);frameRequest=0;}
+      else {lastFrameMs=performance.now();schedulePortrait();}
+    });
+    listen(window,'pagehide',()=>{cancelAnimationFrame(frameRequest);frameRequest=0;});
+    listen(window,'pageshow',()=>{lastFrameMs=performance.now();schedulePortrait();});
     cleanup.push(() => cancelAnimationFrame(frameRequest));
     function paintFrame(now) {
-      frameRequest = requestAnimationFrame(paintFrame);
+      frameRequest=0;
+      if(!portraitVisible||document.hidden)return;
+      schedulePortrait();
 
       // Frame-rate independent smooth dt (works seamlessly on 60Hz, 120Hz, 144Hz with ZERO stutter/skip!)
       var rawDt = Math.min(Math.max((now - lastFrameMs) * 0.001, 0.001), 0.05);
@@ -359,7 +399,6 @@
       var cRect = canvas.getBoundingClientRect();
       if (cRect.bottom < -120 || cRect.width <= 0 || cRect.height <= 0) return;
 
-      fitCanvasToPortrait();
       var aspect = canvas.width / Math.max(1, canvas.height);
       var tSec = (now - startMs) * 0.001;
 
@@ -371,6 +410,7 @@
       }
       var sigTarget = sigVisible ? 1.0 : 0.0;
       sigLockAmt += (sigTarget - sigLockAmt) * (1.0 - Math.pow(1.0 - 0.14, dtRatio));
+      if(Math.abs(sigTarget-sigLockAmt)<0.0001) sigLockAmt=sigTarget;
 
       // Exact O9 eased head parallax (active until signature appears, eases cleanly to center when locked)
       var headEase = 1.0 - Math.pow(1.0 - 0.025, dtRatio);
@@ -435,15 +475,25 @@
       var forceX = fluidEnabled ? diffX * 0.5 * 50.0 : 0.0;
       var forceY = fluidEnabled ? diffY * 0.5 * 50.0 : 0.0;
 
+      if (sigLockAmt===1 && !fluidEnabled) {
+        if(!fluidSettled) {
+          gl.clearColor(0,0,0,0);
+          [velocity.read,velocity.write,pressure.read,pressure.write,divergence].forEach(surface=>{
+            gl.bindFramebuffer(gl.FRAMEBUFFER,surface.fbo);gl.clear(gl.COLOR_BUFFER_BIT);
+          });
+          fluidSettled=true;
+        }
+      } else {
+        fluidSettled=false;
       gl.viewport(0, 0, simW, simH);
 
       // 1. BFECC Advection
       gl.useProgram(programs.transport);
       bindTexHandler(0, velocity.read.tex);
-      gl.uniform1i(gl.getUniformLocation(programs.transport, 'uVelocity'), 0);
-      gl.uniform2f(gl.getUniformLocation(programs.transport, 'uFboSize'), simW, simH);
-      gl.uniform1f(gl.getUniformLocation(programs.transport, 'uDt'), simDt);
-      gl.uniform1f(gl.getUniformLocation(programs.transport, 'uDissipation'), simDissipation);
+      gl.uniform1i(uniforms.transport.uVelocity, 0);
+      gl.uniform2f(uniforms.transport.uFboSize, simW, simH);
+      gl.uniform1f(uniforms.transport.uDt, simDt);
+      gl.uniform1f(uniforms.transport.uDissipation, simDissipation);
       gl.bindFramebuffer(gl.FRAMEBUFFER, velocity.write.fbo);
       drawQuadHandler();
       velocity.swap();
@@ -452,11 +502,11 @@
       if (Math.abs(forceX) > 0.0001 || Math.abs(forceY) > 0.0001) {
         gl.useProgram(programs.deposit);
         bindTexHandler(0, velocity.read.tex);
-        gl.uniform1i(gl.getUniformLocation(programs.deposit, 'uTarget'), 0);
-        gl.uniform2f(gl.getUniformLocation(programs.deposit, 'uStart'), startU, startV);
-        gl.uniform2f(gl.getUniformLocation(programs.deposit, 'uEnd'), endU, endV);
-        gl.uniform2f(gl.getUniformLocation(programs.deposit, 'uForce'), forceX, forceY);
-        gl.uniform2f(gl.getUniformLocation(programs.deposit, 'uRadiusUv'), radU, radV);
+        gl.uniform1i(uniforms.deposit.uTarget, 0);
+        gl.uniform2f(uniforms.deposit.uStart, startU, startV);
+        gl.uniform2f(uniforms.deposit.uEnd, endU, endV);
+        gl.uniform2f(uniforms.deposit.uForce, forceX, forceY);
+        gl.uniform2f(uniforms.deposit.uRadiusUv, radU, radV);
         gl.bindFramebuffer(gl.FRAMEBUFFER, velocity.write.fbo);
         drawQuadHandler();
         velocity.swap();
@@ -465,21 +515,21 @@
       // 3. Divergence (exact qO: / simDt)
       gl.useProgram(programs.divergence);
       bindTexHandler(0, velocity.read.tex);
-      gl.uniform1i(gl.getUniformLocation(programs.divergence, 'uVelocity'), 0);
-      gl.uniform2f(gl.getUniformLocation(programs.divergence, 'uPx'), 1 / simW, 1 / simH);
-      gl.uniform1f(gl.getUniformLocation(programs.divergence, 'uDt'), simDt);
+      gl.uniform1i(uniforms.divergence.uVelocity, 0);
+      gl.uniform2f(uniforms.divergence.uPx, 1 / simW, 1 / simH);
+      gl.uniform1f(uniforms.divergence.uDt, simDt);
       gl.bindFramebuffer(gl.FRAMEBUFFER, divergence.fbo);
       drawQuadHandler();
 
       // 4. Poisson Pressure (exact DO: 2*px stencil, straightness = 1.0, 4 iterations)
       gl.useProgram(programs.pressure);
-      gl.uniform2f(gl.getUniformLocation(programs.pressure, 'uPx'), 1 / simW, 1 / simH);
-      gl.uniform1f(gl.getUniformLocation(programs.pressure, 'uStraightness'), 1.0);
+      gl.uniform2f(uniforms.pressure.uPx, 1 / simW, 1 / simH);
+      gl.uniform1f(uniforms.pressure.uStraightness, 1.0);
       bindTexHandler(1, divergence.tex);
-      gl.uniform1i(gl.getUniformLocation(programs.pressure, 'uDivergence'), 1);
+      gl.uniform1i(uniforms.pressure.uDivergence, 1);
       for (var i = 0; i < 4; i++) {
         bindTexHandler(0, pressure.read.tex);
-        gl.uniform1i(gl.getUniformLocation(programs.pressure, 'uPressure'), 0);
+        gl.uniform1i(uniforms.pressure.uPressure, 0);
         gl.bindFramebuffer(gl.FRAMEBUFFER, pressure.write.fbo);
         drawQuadHandler();
         pressure.swap();
@@ -489,13 +539,15 @@
       gl.useProgram(programs.gradient);
       bindTexHandler(0, pressure.read.tex);
       bindTexHandler(1, velocity.read.tex);
-      gl.uniform1i(gl.getUniformLocation(programs.gradient, 'uPressure'), 0);
-      gl.uniform1i(gl.getUniformLocation(programs.gradient, 'uVelocity'), 1);
-      gl.uniform2f(gl.getUniformLocation(programs.gradient, 'uPx'), 1 / simW, 1 / simH);
-      gl.uniform1f(gl.getUniformLocation(programs.gradient, 'uDt'), simDt);
+      gl.uniform1i(uniforms.gradient.uPressure, 0);
+      gl.uniform1i(uniforms.gradient.uVelocity, 1);
+      gl.uniform2f(uniforms.gradient.uPx, 1 / simW, 1 / simH);
+      gl.uniform1f(uniforms.gradient.uDt, simDt);
       gl.bindFramebuffer(gl.FRAMEBUFFER, velocity.write.fbo);
       drawQuadHandler();
       velocity.swap();
+
+      }
 
       // --- Sticky-Hero Scroll Shrink (power1.inOut matching O9) ---
       var easedScroll = power1InOutHandler(scrollProg);
@@ -523,17 +575,17 @@
       bindTexHandler(0, velocity.read.tex);
       bindTexHandler(1, texSweater);
       bindTexHandler(2, suitReady ? texSuit : texSweater);
-      gl.uniform1i(gl.getUniformLocation(programs.composite, 'uVelocity'), 0);
-      gl.uniform2f(gl.getUniformLocation(programs.composite, 'uSimSize'), simW, simH);
-      gl.uniform1i(gl.getUniformLocation(programs.composite, 'uSweater'), 1);
-      gl.uniform1i(gl.getUniformLocation(programs.composite, 'uSuit'), 2);
-      gl.uniform1f(gl.getUniformLocation(programs.composite, 'uTime'), tSec);
-      gl.uniform1f(gl.getUniformLocation(programs.composite, 'uAspect'), aspect);
-      gl.uniform2f(gl.getUniformLocation(programs.composite, 'uMouse'), easedMouseX, easedMouseY);
-      gl.uniform4f(gl.getUniformLocation(programs.composite, 'uBounds'), bx0, by0, bx1, by1);
-      gl.uniform1f(gl.getUniformLocation(programs.composite, 'uScroll'), easedScroll);
-      gl.uniform1f(gl.getUniformLocation(programs.composite, 'uFilter'), filterAmt);
-      gl.uniform1f(gl.getUniformLocation(programs.composite, 'uSigLock'), sigLockAmt);
+      gl.uniform1i(uniforms.composite.uVelocity, 0);
+      gl.uniform2f(uniforms.composite.uSimSize, simW, simH);
+      gl.uniform1i(uniforms.composite.uSweater, 1);
+      gl.uniform1i(uniforms.composite.uSuit, 2);
+      gl.uniform1f(uniforms.composite.uTime, tSec);
+      gl.uniform1f(uniforms.composite.uAspect, aspect);
+      gl.uniform2f(uniforms.composite.uMouse, easedMouseX, easedMouseY);
+      gl.uniform4f(uniforms.composite.uBounds, bx0, by0, bx1, by1);
+      gl.uniform1f(uniforms.composite.uScroll, easedScroll);
+      gl.uniform1f(uniforms.composite.uFilter, filterAmt);
+      gl.uniform1f(uniforms.composite.uSigLock, sigLockAmt);
       drawQuadHandler();
 
       // Keep the fallback visible until the sweater has rendered on a recovered context.
@@ -548,7 +600,7 @@
       }
     }
 
-    frameRequest = requestAnimationFrame(paintFrame);
+    schedulePortrait();
   }
 
   portfolioTiming.whenDocumentIsReady(mountPortraitCanvas);

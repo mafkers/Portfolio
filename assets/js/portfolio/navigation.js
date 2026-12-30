@@ -59,6 +59,33 @@ const portfolioNavigation = (() => {
 
     var current = navigationElement.getAttribute('data-navigation-theme') || 'dark';
     var PROBE_Y = 44;
+    // Case-page theme targets are ordinary full-width document sections, never
+    // pinned or transformed. Cache their document coordinates and invalidate
+    // on layout changes rather than forcing layout in every scroll frame.
+    var casePage = !horizTrack && !!document.querySelector('.showcase-film');
+    var targetBounds = null;
+    // Home has one moving sticky section; all distant ordinary theme targets
+    // can use cached document coordinates. Near the probe, read live bounds
+    // so a late layout change cannot alter the exact theme switch.
+    var homeCache = !!horizTrack && 'ResizeObserver' in window;
+    var homeBounds = null;
+    function homeRect(el) {
+      if (!homeCache || !window.__portfolioHomeTextReady ||
+          el.matches('.technology-and-life') || el.closest('.portfolio-sticky-item')) return el.getBoundingClientRect();
+      const y=window.scrollY,h=innerHeight;
+      if(!homeBounds)homeBounds=new WeakMap();
+      let stored=homeBounds.get(el);
+      if(!stored){const r=el.getBoundingClientRect();stored={top:r.top+y,bottom:r.bottom+y,height:r.height};homeBounds.set(el,stored);}
+      const r={top:stored.top-y,bottom:stored.bottom-y,height:stored.height};
+      return r.top<h*2&&r.bottom>-h*2 ? el.getBoundingClientRect() : r;
+    }
+    function measureTargets() {
+      var y = window.scrollY;
+      targetBounds = targets.map(el => {
+        var r = el.getBoundingClientRect();
+        return { top: r.top + y, bottom: r.bottom + y, height: r.height };
+      });
+    }
 
     function applyThemeHandler(next) {
       if (!next) return;
@@ -78,7 +105,7 @@ const portfolioNavigation = (() => {
 
       // During Horizontal Gallery background morph (dark navy -> white), follow live WebGL luminance
       if (horizTrack) {
-        var hr = horizTrack.getBoundingClientRect();
+        var hr = homeRect(horizTrack);
         if (hr.top <= PROBE_Y && hr.bottom > PROBE_Y) {
           applyThemeHandler(themeFromBackdropHandler());
           return;
@@ -87,9 +114,11 @@ const portfolioNavigation = (() => {
 
       // Pick the innermost/last [data-navigation-theme-target] currently behind the navbar center
       var matched = null;
+      if (casePage && !targetBounds) measureTargets();
+      var probe = casePage ? window.scrollY + PROBE_Y : PROBE_Y;
       for (var i = 0; i < targets.length; i++) {
-        var r = targets[i].getBoundingClientRect();
-        if (r.height > 0 && r.top <= PROBE_Y && r.bottom > PROBE_Y) {
+        var r = casePage ? targetBounds[i] : homeRect(targets[i]);
+        if (r.height > 0 && r.top <= probe && r.bottom > probe) {
           matched = targets[i];
         }
       }
@@ -101,13 +130,28 @@ const portfolioNavigation = (() => {
       }
     }
 
-    window.__portfolioSyncNavigationTone = syncNavThemeHandler;
-    window.addEventListener('scroll', syncNavThemeHandler, { passive: true });
-    window.addEventListener('resize', syncNavThemeHandler, { passive: true });
-    if (ScrollTrigger) ScrollTrigger.addEventListener('refresh', syncNavThemeHandler);
-
-    syncNavThemeHandler();
-    setTimeout(syncNavThemeHandler, 120);
+    var themeFrame = 0;
+    function queueThemeHandler() {
+      if (!themeFrame) themeFrame = requestAnimationFrame(() => { themeFrame = 0; syncNavThemeHandler(); });
+    }
+    window.__portfolioSyncNavigationTone = queueThemeHandler;
+    window.addEventListener('scroll', queueThemeHandler, { passive: true });
+    function invalidateTheme() { targetBounds = null; homeBounds=null; queueThemeHandler(); }
+    window.addEventListener('resize', invalidateTheme, { passive: true });
+    if (ScrollTrigger) ScrollTrigger.addEventListener('refresh', invalidateTheme);
+    if ((casePage || homeCache) && 'ResizeObserver' in window) {
+      var observer = new ResizeObserver(invalidateTheme);
+      targets.forEach(el => observer.observe(el));
+      if(homeCache){observer.observe(document.body);observer.observe(horizTrack);document.querySelectorAll('main section').forEach(el=>observer.observe(el));
+        window.addEventListener('portfolio:homeTextReady',invalidateTheme);window.addEventListener('pageshow',invalidateTheme);
+      }
+      document.fonts?.ready.then(invalidateTheme);
+    }
+    // First target covers the top of every case page. Wait until the next
+    // render opportunity to measure, instead of synchronous startup layout.
+    if (casePage && window.scrollY === 0) applyThemeHandler(targets[0]?.getAttribute('data-navigation-theme-target'));
+    else queueThemeHandler();
+    setTimeout(invalidateTheme, 120);
   }
 
   function mountNavigationPanel() {

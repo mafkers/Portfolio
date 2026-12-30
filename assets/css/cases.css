@@ -2088,3 +2088,11 @@ html:not(.lenis) body {
   translate: none;
   opacity: 1;
 }
+
+/* Offscreen split characters hold their entrance pose until the original
+   ScrollTrigger starts the native animation. */
+.case-title-native-wait .motion-char {
+  transform: var(--case-title-enter-transform);
+  transform-origin: var(--case-title-enter-origin);
+  opacity: var(--case-title-enter-opacity);
+}

@@ -1,7 +1,73 @@
 // Translate the eye from the opening talk into a moving line engraving.
 // A closed lid is the same curve as the horizon that continues off-screen.
 (() => {
-  const canvas = document.querySelector('.iris-scene canvas');
+  const initialCanvas = document.querySelector('.iris-scene canvas');
+  if (!initialCanvas) return;
+  if (mountWorker(initialCanvas)) return;
+  mountLegacy(initialCanvas);
+  function mountWorker(canvas) {
+    if (typeof Worker !== 'function' || !HTMLCanvasElement.prototype.transferControlToOffscreen) return false;
+    const stage=canvas.closest('.showcase-film');
+    const reduced=portfolioMotion.reduced;
+    const events=new AbortController();
+    const opts={passive:true,signal:events.signal};
+    let worker,ro,io,visible=false,frame=0;
+    const fallback=()=>{
+      if(!worker)return;
+      worker.terminate();worker=null;events.abort();ro?.disconnect();io?.disconnect();
+      const replacement=canvas.cloneNode(false);
+      delete replacement.dataset.renderer;
+      canvas.replaceWith(replacement);
+      mountLegacy(replacement);
+    };
+    try{
+      worker=new Worker(new URL('assets/js/portfolio/iris-worker.js?v=f15ba168c3ed',document.baseURI));
+      const surface=canvas.transferControlToOffscreen();
+      worker.onmessage=({data:m})=>{
+        if(m.type==='fallback')fallback();
+        else if(m.type==='ready')canvas.dataset.renderer='worker-iris';
+        else if(m.type==='size')canvas.dataset.raster=m.width+'x'+m.height;
+      };
+      worker.onerror=fallback;
+      worker.postMessage({type:'init',canvas:surface},[surface]);
+      const sync=()=>{
+        if(!worker)return;
+        const h=canvas.clientHeight;
+        const scroll=h?Math.max(0,Math.min(1,-stage.getBoundingClientRect().top/h)):0;
+        worker.postMessage({type:'state',visible,hidden:document.hidden,reduced:reduced.matches,scroll});
+      };
+      const resize=()=>{
+        if(!worker)return;
+        worker.postMessage({type:'resize',w:canvas.clientWidth,h:canvas.clientHeight,dpr:devicePixelRatio||1});
+        sync();
+      };
+      const point=(e,down=false)=>{
+        const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;
+        worker?.postMessage({type:'pointer',x:((e.clientX-r.left)/r.width-.5)*2,y:((e.clientY-r.top)/r.height-.5)*2,down});
+      };
+      canvas.addEventListener('pointermove',e=>point(e),opts);
+      canvas.addEventListener('pointerdown',e=>point(e,true),opts);
+      canvas.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch')worker?.postMessage({type:'leave'});},opts);
+      canvas.addEventListener('pointercancel',()=>worker?.postMessage({type:'leave'}),opts);
+      window.addEventListener('scroll',()=>{
+        if(!visible||frame)return;
+        frame=requestAnimationFrame(()=>{frame=0;sync();});
+      },opts);
+      document.addEventListener('visibilitychange',sync,opts);
+      window.addEventListener('pagehide',()=>{visible=false;sync();},opts);
+      window.addEventListener('pageshow',()=>{const r=stage.getBoundingClientRect();visible=r.bottom>0&&r.top<innerHeight;sync();},opts);
+      reduced.addEventListener('change',sync,{signal:events.signal});
+      ro=new ResizeObserver(resize);ro.observe(canvas);
+      io=new IntersectionObserver(entries=>{visible=entries.at(-1).isIntersecting;sync();});io.observe(stage);
+      const rect=stage.getBoundingClientRect();visible=rect.bottom>0&&rect.top<innerHeight;
+      resize();
+      return true;
+    }catch{
+      if(worker){fallback();return true;}
+      return false;
+    }
+  }
+  function mountLegacy(canvas) {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) return;
   const stage = canvas.closest('.showcase-film');
@@ -211,6 +277,7 @@
   const initialRect = stage.getBoundingClientRect();
   visible = initialRect.bottom > 0 && initialRect.top < innerHeight;
   resize();
+  }
 })();
 
 // One transport serves both films. Native controls stay available without script.

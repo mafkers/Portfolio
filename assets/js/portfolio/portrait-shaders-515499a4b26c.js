@@ -278,14 +278,17 @@ const portraitShaders = {
       float boxAspect = ((uBounds.z - uBounds.x) * uAspect) / max(uBounds.w - uBounds.y, 0.0001);
 
       // Bicubic-upsampled velocity field -> museum-grade silky organic ribbon edge!
-      vec2 velSampleUv = vec2(0.025 + vUv.x * 0.95, 0.025 + vUv.y * 0.95);
-      vec2 vel = sampleVelBicubic(uVelocity, velSampleUv, uSimSize);
-      float vLen = length(vel);
-      vec3 fluidCol = clamp(mix(vec3(1.0), vec3(vel * 0.5 + 0.5, 1.0), min(vLen, 1.0)), 0.0, 1.0);
-      float cursorRaw = max(1.0 - fluidCol.r, vLen * 0.34);
-      // Anti-aliased razor-crisp liquid boundary; stays active until signature appears (uSigLock -> 1)
-      float edgeFw = max(fwidth(cursorRaw) * 1.25, 0.004);
-      float fluidMask = smoothstep(0.10 - edgeFw, 0.10 + edgeFw, cursorRaw) * (1.0 - uSigLock);
+      float fluidMask = 0.0;
+      // uSigLock is uniform over the frame, so this branch is coherent.
+      if (uSigLock < 1.0) {
+        vec2 velSampleUv = vec2(0.025 + vUv.x * 0.95, 0.025 + vUv.y * 0.95);
+        vec2 vel = sampleVelBicubic(uVelocity, velSampleUv, uSimSize);
+        float vLen = length(vel);
+        vec3 fluidCol = clamp(mix(vec3(1.0), vec3(vel * 0.5 + 0.5, 1.0), min(vLen, 1.0)), 0.0, 1.0);
+        float cursorRaw = max(1.0 - fluidCol.r, vLen * 0.34);
+        float edgeFw = max(fwidth(cursorRaw) * 1.25, 0.004);
+        fluidMask = smoothstep(0.10 - edgeFw, 0.10 + edgeFw, cursorRaw) * (1.0 - uSigLock);
+      }
 
       // 1. Background: #F7FAFC + thin drifting topographic contours (#CBD5E1) + #E2E8F0 fluid ribbon
       vec2 nUv = vec2((vUv.x - 0.5) * uAspect, vUv.y - 0.5) * 1.25;

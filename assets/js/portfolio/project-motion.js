@@ -9,6 +9,10 @@
   // Keep the drawer usable even if the animation bundle is unavailable.
   if (animated) {
     gsap.registerPlugin(ScrollTrigger);
+    // All case-page geometry is observed below. On a deferred script, the
+    // default DOMContentLoaded and load refreshes otherwise repeat nearly
+    // identical full-page measurements while the hero entrance is painting.
+    ScrollTrigger.config({autoRefreshEvents:'visibilitychange,resize'});
     if (window.SplitText) gsap.registerPlugin(SplitText);
     if (motion.matches) {
       portfolioScroll.mountScrollDriver();
@@ -43,6 +47,7 @@
       if (animated) ScrollTrigger.refresh();
     }, 150);
   }
+  document.fonts?.ready.then(() => queueRefresh(true));
   window.addEventListener('pageshow', (e) => {
     if (!e.persisted) return;
     if (!app.inert && !document.querySelector('dialog[open]')) window.lenisStart?.();
@@ -87,20 +92,87 @@
       ', 190';
   }
 
+
+  // Keep the existing GSAP stagger and quintic ease, but let the browser
+  // animate the actual glyph transforms without JS DOM writes on each frame.
+  function animateCaseTitleNative(split, name, header, preset) {
+    if (typeof Element.prototype.animate !== 'function' ||
+        typeof CSS === 'undefined' || !CSS.supports('animation-timing-function','linear(0, 1)')) return false;
+    // The compact VR and report clips perform better on their existing GSAP
+    // route; keep that route rather than promote every glyph unconditionally.
+    const compact = innerWidth < 992;
+    if (name !== 'autonav' && name !== 'class-facilitator' &&
+        !(name === 'flofanesia' && compact) &&
+        !(name === 'cybersecurity-intern' && !compact)) return false;
+    const pairs = {
+      autonav: [{transform:'translateY(108%) rotateX(-84deg)', transformOrigin:'50% 90%', opacity:0}, {transform:'translateY(0%) rotateX(0deg)', transformOrigin:'50% 90%', opacity:1}],
+      flofanesia: [{transform:'translateY(82%) rotate(11deg)', transformOrigin:'0 120%', opacity:0}, {transform:'translateY(0%) rotate(0deg)', transformOrigin:'0 120%', opacity:1}],
+      'class-facilitator': [{transform:'translateY(66%) rotate(-4deg)', opacity:0}, {transform:'translateY(0%) rotate(0deg)', opacity:1}],
+      'cybersecurity-intern': [{transform:'translateX(56%) skewX(-21deg)', opacity:0}, {transform:'translateX(0%) skewX(0deg)', opacity:1}],
+    };
+    const pair = pairs[name];
+    if (!pair) return false;
+    const chars = Array.from(split.chars);
+    const start = pair[0];
+    // Prepare offscreen glyphs through one inherited style, not one tween
+    // per glyph at startup. Native animation objects only exist on entry.
+    header.style.setProperty('--case-title-enter-transform', start.transform);
+    header.style.setProperty('--case-title-enter-origin', start.transformOrigin || '50% 50%');
+    header.style.setProperty('--case-title-enter-opacity', start.opacity ?? 1);
+    header.classList.add('case-title-native-wait');
+    const clean = () => {
+      header.classList.remove('case-title-native-wait');
+      for (const name of ['transform', 'origin', 'opacity']) header.style.removeProperty('--case-title-enter-' + name);
+    };
+    let started = false;
+    function play() {
+      if (started) return;
+      started = true;
+      const animations = [];
+      try {
+        const ease = gsap.parseEase('power4.out');
+        const curve = 'linear(' + Array.from({length:241}, (_,step) => ease(step / 240).toFixed(8)).join(',') + ')';
+        const stagger = gsap.utils.distribute({amount:.38,from:'start'});
+        const startTime = document.timeline?.currentTime;
+        chars.forEach((char,i)=>{
+          const animation=char.animate(pair,{duration:1080,delay:70+stagger(i,char,chars)*1000,fill:'both',easing:curve});
+          animations.push(animation);
+          if (typeof startTime === 'number') animation.startTime = startTime;
+        });
+        clean();
+        Promise.all(animations.map(a=>a.finished)).then(() => {
+          split.revert();
+          animations.forEach(a=>a.cancel());
+        }, () => {
+          split.revert();
+          animations.forEach(a=>a.cancel());
+        });
+      } catch {
+        animations.forEach(a=>a.cancel());
+        clean();
+        gsap.from(chars,{...preset,duration:1.08,delay:.07,stagger:{amount:.38,from:'start'},ease:'power4.out',onComplete:()=>split.revert()});
+      }
+    }
+    try {
+      ScrollTrigger.create({trigger:header,start:'top 96%',once:true,onEnter:play});
+      return true;
+    } catch {
+      clean();
+      return false;
+    }
+  }
+
   // Split the title only for the entrance. Revert to native kerning afterwards.
   gsap.set(header, { visibility: 'hidden' });
   const safety = setTimeout(() => gsap.set(header, { visibility: 'visible' }), 1600);
-  portfolioTiming.whenFontsAreReady(() => {
+  portfolioTiming.whenFontsAreReady(() => portfolioMotion.afterTransition(() => {
     clearTimeout(safety);
     gsap.set(header, { visibility: 'visible' });
     const name = document.body.classList[0];
-    if (window.SplitText) {
-      const split = SplitText.create(header, {
-        type: 'words,chars',
-        tag: 'span',
-        wordsClass: 'motion-word',
-        charsClass: 'motion-char',
-      });
+    const split = portfolioTypeMotion.splitCaseTitle(header) || (window.SplitText && SplitText.create(header, {
+      type: 'words,chars', tag: 'span', wordsClass: 'motion-word', charsClass: 'motion-char',
+    }));
+    if (split) {
       const presets = {
         autonav: { yPercent: 108, rotateX: -84, transformOrigin: '50% 90%', opacity: 0 },
         flofanesia: { yPercent: 82, rotate: 11, opacity: 0, transformOrigin: '0 120%' },
@@ -109,7 +181,7 @@
         'cybersecurity-intern': { opacity: 0, xPercent: 56, skewX: -21 },
         'penetration-tester': { clipPath: 'inset(0 0 100% 0)', yPercent: 16 },
       };
-      gsap.from(split.chars, {
+      if (!animateCaseTitleNative(split, name, header, presets[name])) gsap.from(split.chars, {
         scrollTrigger: { trigger: header, start: 'top 96%', once: true },
         ...presets[name],
         duration: 1.08,
@@ -120,6 +192,9 @@
       });
     }
     portfolioTypeMotion.prepareSections();
+    // One post-font geometry refresh; resize observer still handles real
+    // gallery/report height changes independently.
+    queueRefresh(true);
     if (innerWidth < 992)
       gsap.from(
         paragraphs.filter((p) => hero.contains(p)),
@@ -131,7 +206,7 @@
           scrollTrigger: { trigger: hero, start: 'top 92%', once: true },
         },
       );
-  });
+  }));
   for (const title of list('main h2')) {
     gsap.from(title, {
       clipPath: 'ellipse(16% 0% at 50% 100%)',

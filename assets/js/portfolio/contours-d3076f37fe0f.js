@@ -53,17 +53,20 @@ const portfolioContours = (() => {
     document.body.style.backgroundColor = state.bgHex;
 
     function setColorsHandler(backgroundHex, foregroundHex) {
-      if (backgroundHex) {
+      if (backgroundHex && backgroundHex !== state.bgHex) {
         state.bgHex = backgroundHex;
         state.bgRgb = readColorVector(backgroundHex);
         document.body.style.backgroundColor = backgroundHex;
         var lum =
           0.299 * state.bgRgb[0] + 0.587 * state.bgRgb[1] + 0.114 * state.bgRgb[2];
         window.__portfolioBackdropLuminance = lum;
-        document.documentElement.setAttribute('data-portfolio-ik-backdrop', lum < 0.45 ? 'dark' : 'light');
-        if (window.__portfolioSyncNavigationTone) window.__portfolioSyncNavigationTone();
+        const theme=lum < 0.45 ? 'dark' : 'light';
+        if (document.documentElement.getAttribute('data-portfolio-ik-backdrop') !== theme) {
+          document.documentElement.setAttribute('data-portfolio-ik-backdrop', theme);
+          window.__portfolioSyncNavigationTone?.();
+        }
       }
-      if (foregroundHex) {
+      if (foregroundHex && foregroundHex !== state.fgHex) {
         state.fgHex = foregroundHex;
         state.fgRgb = readColorVector(foregroundHex);
       }
@@ -78,7 +81,7 @@ const portfolioContours = (() => {
     host.appendChild(drawingCanvas);
 
     var isGL2 = false;
-    var graphicsContext = drawingCanvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+    var graphicsContext = drawingCanvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'default' });
     if (graphicsContext) {
       isGL2 = true;
     } else {
@@ -237,10 +240,6 @@ const portfolioContours = (() => {
       var sh = graphicsContext.createShader(type);
       graphicsContext.shaderSource(sh, src);
       graphicsContext.compileShader(sh);
-      if (!graphicsContext.getShaderParameter(sh, graphicsContext.COMPILE_STATUS)) {
-        graphicsContext.deleteShader(sh);
-        return null;
-      }
       return sh;
     }
 
@@ -252,13 +251,23 @@ const portfolioContours = (() => {
     graphicsContext.attachShader(prog, vs);
     graphicsContext.attachShader(prog, fs);
     graphicsContext.linkProgram(prog);
-    if (!graphicsContext.getProgramParameter(prog, graphicsContext.LINK_STATUS)) return { setColors: setColorsHandler };
+    // Both shaders are already submitted; one link status check is sufficient.
+    if (!graphicsContext.getProgramParameter(prog, graphicsContext.LINK_STATUS)) {
+      graphicsContext.deleteProgram(prog);
+      graphicsContext.deleteShader(vs);
+      graphicsContext.deleteShader(fs);
+      return { setColors: setColorsHandler };
+    }
 
     var buf = graphicsContext.createBuffer();
     graphicsContext.bindBuffer(graphicsContext.ARRAY_BUFFER, buf);
     graphicsContext.bufferData(graphicsContext.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), graphicsContext.STATIC_DRAW);
 
     var aPos = graphicsContext.getAttribLocation(prog, 'aPos');
+    graphicsContext.useProgram(prog);
+    graphicsContext.bindBuffer(graphicsContext.ARRAY_BUFFER, buf);
+    graphicsContext.enableVertexAttribArray(aPos);
+    graphicsContext.vertexAttribPointer(aPos, 2, graphicsContext.FLOAT, false, 0, 0);
     var uAspect = graphicsContext.getUniformLocation(prog, 'uAspect');
     var uTime = graphicsContext.getUniformLocation(prog, 'uTime');
     var uMouse = graphicsContext.getUniformLocation(prog, 'uMouse');
@@ -287,11 +296,13 @@ const portfolioContours = (() => {
 
     var cw = 1, ch = 1;
     function resizeDrawingBuffer() {
-      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      var lowMemory = !!navigator.deviceMemory && navigator.deviceMemory <= 4;
+      var limit = lowMemory ? 900000 : 2400000;
+      var dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(limit / Math.max(1, window.innerWidth * window.innerHeight)));
       cw = Math.max(1, Math.floor(window.innerWidth * dpr));
       ch = Math.max(1, Math.floor(window.innerHeight * dpr));
-      drawingCanvas.width = cw;
-      drawingCanvas.height = ch;
+      if (drawingCanvas.width !== cw) drawingCanvas.width = cw;
+      if (drawingCanvas.height !== ch) drawingCanvas.height = ch;
       graphicsContext.viewport(0, 0, cw, ch);
     }
     resizeDrawingBuffer();
@@ -300,12 +311,18 @@ const portfolioContours = (() => {
     var t0 = performance.now();
     var lastFrame = t0;
 
-    function renderHandler(now) {
-      requestAnimationFrame(renderHandler);
+    var frame = 0;
+    function schedule() {
+      if (!frame && !document.hidden && !window.__portfolioFieldActive) frame=requestAnimationFrame(renderHandler);
+    }
+    function syncVisibility() {
       if (document.hidden || window.__portfolioFieldActive) {
-        lastFrame = now;
-        return;
-      }
+        cancelAnimationFrame(frame); frame=0;
+      } else { lastFrame=performance.now(); schedule(); }
+    }
+    function renderHandler(now) {
+      frame=0;
+      if (document.hidden || window.__portfolioFieldActive) return;
       var dt = Math.min(0.05, (now - lastFrame) / 1000);
       lastFrame = now;
       var elapsed = (now - t0) / 1000;
@@ -318,11 +335,6 @@ const portfolioContours = (() => {
       targetPace = Math.max(0, targetPace - dt * 0.9);
       easedPace += (targetPace - easedPace) * kPace;
 
-      graphicsContext.useProgram(prog);
-      graphicsContext.bindBuffer(graphicsContext.ARRAY_BUFFER, buf);
-      graphicsContext.enableVertexAttribArray(aPos);
-      graphicsContext.vertexAttribPointer(aPos, 2, graphicsContext.FLOAT, false, 0, 0);
-
       graphicsContext.uniform1f(uAspect, cw / ch);
       graphicsContext.uniform1f(uTime, elapsed);
       graphicsContext.uniform2f(uMouse, easedMouse.x, easedMouse.y);
@@ -331,8 +343,13 @@ const portfolioContours = (() => {
       graphicsContext.uniform3f(uFgColor, state.fgRgb[0], state.fgRgb[1], state.fgRgb[2]);
 
       graphicsContext.drawArrays(graphicsContext.TRIANGLES, 0, 6);
+      schedule();
     }
-    requestAnimationFrame(renderHandler);
+    document.addEventListener('visibilitychange', syncVisibility);
+    window.addEventListener('portfolio:fieldactivity', syncVisibility);
+    window.addEventListener('pagehide', () => { cancelAnimationFrame(frame); frame=0; });
+    window.addEventListener('pageshow', syncVisibility);
+    schedule();
 
     return { setColors: setColorsHandler };
   }

@@ -77,7 +77,20 @@ window.portfolioMotion = (() => {
   const entrance = () => {
     if (reduced.matches || document.hidden) return;
     const el = stage || (root.classList.contains('return-work') && grid);
-    if (!el || el.getBoundingClientRect().bottom <= 0) return;
+    if (!el) return;
+    // On pagereveal, a geometry read synchronously flushed the entire page's
+    // first layout while the browser was preparing its transition snapshot.
+    // The stage is the first viewport; skip the entrance on deep restorations
+    // using scroll position instead. A return-work flag already identifies
+    // the visible anchor, so it needs no geometry read either.
+    if (stage) {
+      // Ordinary link navigation starts at the top; reading scrollY before
+      // first paint forces a document layout in Chrome. Only restored/deep
+      // arrivals need the scroll check.
+      const navType = performance.getEntriesByType('navigation')[0]?.type;
+      if ((navType === 'back_forward' || navType === 'reload' || location.hash) &&
+          scrollY >= innerHeight * 1.25) return;
+    }
     el.style.animation =
       (stage ? names[document.body.classList[0]] : 'settle-work') + ' .82s cubic-bezier(.65,.05,0,1) both';
     el.addEventListener('animationend', function done(e) {
@@ -138,6 +151,7 @@ window.portfolioMotion = (() => {
   });
   return {
     // Leave GPU bandwidth to the wipe. Explicit hover and taps never wait.
+    get transitionActive() { return !!transition; },
     afterTransition(action) {
       if (transition) transition.finished.then(action, action);
       else action();
